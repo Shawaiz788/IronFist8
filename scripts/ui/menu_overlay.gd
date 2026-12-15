@@ -2,38 +2,73 @@ class_name MenuOverlay
 extends Control
 
 signal start_match_requested(p1_id: String, p2_id: String, mode: int, ai_diff: int)
-signal preview_changed(p1_id: String, p2_id: String)
+signal preview_changed(p1_id: String, p2_id: String, changed_player: int)
+
+enum Screen {
+	MAIN_MENU,
+	CHAR_SELECT
+}
 
 var input_manager: InputManager
 var roster: Array[Dictionary] = []
 
+var screen: int = Screen.MAIN_MENU
 var selected_mode: int = CombatEngine.MatchMode.VERSUS_2P
 var selected_diff: int = AIOpponent.Difficulty.WARRIOR
 var p1_idx: int = 0
 var p2_idx: int = 1
+var active_picker: int = 0 # 0 = picking P1, 1 = picking P2 (for touch/mouse on Char Select)
 
-var _mode_btns: Array[Button] = []
-var _diff_btn: Button
-var _ctrl_lbl: Label
-var _p1_info: Label
-var _p2_info: Label
-var _p1_cards: Array[Button] = []
-var _p2_cards: Array[Button] = []
+# Screen containers
+var _main_root: Control
+var _select_root: Control
+
+# Main Menu controls
+var _diff_pill_btn: Button
+var _main_ctrl_lbl: Label
+
+# Character Select controls
+var _sel_mode_lbl: Label
+var _sel_ctrl_lbl: Label
+var _picker_p1_btn: Button
+var _picker_p2_btn: Button
+var _p1_name_lbl: Label
+var _p1_style_lbl: Label
+var _p1_moves_lbl: Label
+var _p1_stat_bars: Array = []
+var _p2_name_lbl: Label
+var _p2_style_lbl: Label
+var _p2_moves_lbl: Label
+var _p2_stat_bars: Array = []
+var _roster_cards: Array[Button] = []
 var _nav_cooldown: float = 0.0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	roster = CharacterRoster.get_all()
-	_build_ui()
+	_build_main_menu()
+	_build_char_select()
+	_set_screen(Screen.MAIN_MENU)
 
 func bind_input_manager(im: InputManager) -> void:
 	input_manager = im
 	input_manager.controllers_changed.connect(func(_d: Array[int]) -> void:
 		input_manager.auto_assign_for_mode(selected_mode)
-		_refresh_labels()
+		_refresh_ui()
 	)
 	input_manager.auto_assign_for_mode(selected_mode)
-	_refresh_labels()
+	_refresh_ui()
+
+func show_char_select() -> void:
+	_set_screen(Screen.CHAR_SELECT)
+
+func _set_screen(s: int) -> void:
+	screen = s
+	if _main_root:
+		_main_root.visible = (s == Screen.MAIN_MENU)
+	if _select_root:
+		_select_root.visible = (s == Screen.CHAR_SELECT)
+	_refresh_ui()
 
 func _process(delta: float) -> void:
 	if not visible or input_manager == null:
@@ -42,24 +77,36 @@ func _process(delta: float) -> void:
 		_nav_cooldown -= delta
 		return
 
-	# Allow players to select characters & launch match directly with Bluetooth Controllers!
 	var pads := input_manager.connected_joypads
+	if screen == Screen.MAIN_MENU:
+		if pads.size() >= 1:
+			var d0 := pads[0]
+			if Input.is_joy_button_pressed(d0, JOY_BUTTON_A) or Input.is_joy_button_pressed(d0, JOY_BUTTON_START):
+				_nav_cooldown = 0.35
+				_enter_mode(selected_mode)
+		return
+
+	# Character Select gamepad navigation (P1 = Pad 1, P2 = Pad 2!)
 	if pads.size() >= 1:
 		var d0 := pads[0]
 		var lx := Input.get_joy_axis(d0, JOY_AXIS_LEFT_X)
 		if Input.is_joy_button_pressed(d0, JOY_BUTTON_DPAD_RIGHT) or lx > 0.65:
 			p1_idx = (p1_idx + 1) % roster.size()
 			_nav_cooldown = 0.22
-			_refresh_labels()
-			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"])
+			_refresh_ui()
+			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"], 0)
 		elif Input.is_joy_button_pressed(d0, JOY_BUTTON_DPAD_LEFT) or lx < -0.65:
 			p1_idx = (p1_idx - 1 + roster.size()) % roster.size()
 			_nav_cooldown = 0.22
-			_refresh_labels()
-			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"])
+			_refresh_ui()
+			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"], 0)
 		elif Input.is_joy_button_pressed(d0, JOY_BUTTON_START) or Input.is_joy_button_pressed(d0, JOY_BUTTON_A):
 			_nav_cooldown = 0.4
 			_launch()
+			return
+		elif Input.is_joy_button_pressed(d0, JOY_BUTTON_B):
+			_nav_cooldown = 0.35
+			_set_screen(Screen.MAIN_MENU)
 			return
 
 	if pads.size() >= 2:
@@ -68,255 +115,444 @@ func _process(delta: float) -> void:
 		if Input.is_joy_button_pressed(d1, JOY_BUTTON_DPAD_RIGHT) or lx2 > 0.65:
 			p2_idx = (p2_idx + 1) % roster.size()
 			_nav_cooldown = 0.22
-			_refresh_labels()
-			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"])
+			_refresh_ui()
+			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"], 1)
 		elif Input.is_joy_button_pressed(d1, JOY_BUTTON_DPAD_LEFT) or lx2 < -0.65:
 			p2_idx = (p2_idx - 1 + roster.size()) % roster.size()
 			_nav_cooldown = 0.22
-			_refresh_labels()
-			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"])
+			_refresh_ui()
+			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"], 1)
 
-func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.03, 0.04, 0.07, 0.62)
-	add_child(bg)
+# ==============================================================================
+# SCREEN 1: CENTERED TEKKEN 8 MAIN MENU
+# ==============================================================================
+func _build_main_menu() -> void:
+	_main_root = Control.new()
+	_main_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_main_root)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 28)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 18)
-	margin.add_theme_constant_override("margin_bottom", 18)
-	add_child(margin)
+	# Sleek dark vignette backdrop so the live 3D arena still glows behind it!
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.02, 0.03, 0.06, 0.56)
+	_main_root.add_child(shade)
 
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
-	margin.add_child(root)
+	# Perfectly Centered Main Menu Column
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_main_root.add_child(center)
 
-	# Title Header
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(540, 0)
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(
+		Color(0.05, 0.06, 0.11, 0.88),
+		Color(1.0, 0.20, 0.34, 0.85),
+		2, 14, 34, 28
+	))
+	center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	# Tekken-style Hero Title
 	var title := Label.new()
 	title.text = "IRON FIST 8"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 42)
-	title.modulate = Color(1.0, 0.28, 0.42)
-	root.add_child(title)
+	UITheme.apply_label(title, 54, Color(1.0, 0.96, 0.92), true, true)
+	vb.add_child(title)
+
+	# Glowing crimson accent divider bar
+	var divider := ColorRect.new()
+	divider.custom_minimum_size = Vector2(0, 4)
+	divider.color = Color(1.0, 0.18, 0.34)
+	vb.add_child(divider)
 
 	var sub := Label.new()
-	sub.text = "3D MARTIAL ARTS FIGHTER  •  NEO-SHIBUYA ROOFTOP ARENA  •  HEAT • RAGE ART • TORNADO • 3D SIDESTEP"
+	sub.text = "THE KING OF IRON FIST  •  NEO-SHIBUYA ARENA"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.modulate = Color(0.75, 0.85, 1.0)
-	root.add_child(sub)
+	UITheme.apply_label(sub, 14, Color(0.55, 0.85, 1.0), false, true)
+	vb.add_child(sub)
 
-	# Mode Bar
-	var mode_row := HBoxContainer.new()
-	mode_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	mode_row.add_theme_constant_override("separation", 12)
-	root.add_child(mode_row)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 6)
+	vb.add_child(spacer)
 
-	var mode_defs := [
-		{"label": "2P LOCAL VERSUS", "mode": CombatEngine.MatchMode.VERSUS_2P},
-		{"label": "1P VS CPU", "mode": CombatEngine.MatchMode.VS_CPU},
-		{"label": "PRACTICE / FRAME DATA", "mode": CombatEngine.MatchMode.PRACTICE}
-	]
-	for md in mode_defs:
-		var b := Button.new()
-		b.text = md["label"]
-		b.custom_minimum_size = Vector2(205, 42)
-		var mode_val: int = md["mode"]
-		b.pressed.connect(func() -> void:
-			selected_mode = mode_val
-			if input_manager:
-				input_manager.auto_assign_for_mode(selected_mode)
-			_refresh_labels()
-		)
-		mode_row.add_child(b)
-		_mode_btns.append(b)
+	# Main Mode Buttons (all centered, uniform width, Tekken crimson/cyan accents)
+	var b_vs := Button.new()
+	b_vs.text = "LOCAL VERSUS  —  2P BATTLE"
+	b_vs.custom_minimum_size = Vector2(460, 56)
+	UITheme.style_button(b_vs, Color(0.76, 0.12, 0.24, 0.95), Color(1.0, 0.78, 0.24), 20, true, 2)
+	b_vs.pressed.connect(func() -> void: _enter_mode(CombatEngine.MatchMode.VERSUS_2P))
+	vb.add_child(b_vs)
 
-	_diff_btn = Button.new()
-	_diff_btn.text = "CPU: WARRIOR"
-	_diff_btn.custom_minimum_size = Vector2(155, 42)
-	_diff_btn.pressed.connect(func() -> void:
+	var cpu_row := HBoxContainer.new()
+	cpu_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cpu_row.add_theme_constant_override("separation", 10)
+	vb.add_child(cpu_row)
+
+	var b_cpu := Button.new()
+	b_cpu.text = "ARCADE  —  1P VS CPU"
+	b_cpu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_cpu.custom_minimum_size = Vector2(0, 52)
+	UITheme.style_button(b_cpu, Color(0.11, 0.15, 0.24, 0.95), Color(0.24, 0.76, 1.0), 18, true, 2)
+	b_cpu.pressed.connect(func() -> void: _enter_mode(CombatEngine.MatchMode.VS_CPU))
+	cpu_row.add_child(b_cpu)
+
+	_diff_pill_btn = Button.new()
+	_diff_pill_btn.text = "WARRIOR"
+	_diff_pill_btn.custom_minimum_size = Vector2(145, 52)
+	UITheme.style_button(_diff_pill_btn, Color(0.16, 0.13, 0.24, 0.95), Color(1.0, 0.76, 0.18), 15, false, 2)
+	_diff_pill_btn.pressed.connect(func() -> void:
 		selected_diff = (selected_diff + 1) % 3
-		_refresh_labels()
+		_refresh_ui()
 	)
-	mode_row.add_child(_diff_btn)
+	cpu_row.add_child(_diff_pill_btn)
 
-	# Live Controller Assignment Bar
-	var ctrl_panel := PanelContainer.new()
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color(0.07, 0.09, 0.15, 0.88)
-	csb.border_color = Color(0.22, 0.72, 1.0, 0.6)
-	csb.set_border_width_all(2)
-	csb.set_corner_radius_all(10)
-	csb.set_content_margin_all(10)
-	ctrl_panel.add_theme_stylebox_override("panel", csb)
-	root.add_child(ctrl_panel)
+	var b_prac := Button.new()
+	b_prac.text = "PRACTICE  —  COMBOS & FRAME DATA"
+	b_prac.custom_minimum_size = Vector2(460, 52)
+	UITheme.style_button(b_prac, Color(0.10, 0.13, 0.20, 0.95), Color(0.45, 0.56, 0.74), 18, true, 2)
+	b_prac.pressed.connect(func() -> void: _enter_mode(CombatEngine.MatchMode.PRACTICE))
+	vb.add_child(b_prac)
 
-	var ctrl_row := HBoxContainer.new()
-	ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	ctrl_row.add_theme_constant_override("separation", 16)
-	ctrl_panel.add_child(ctrl_row)
+	var spacer2 := Control.new()
+	spacer2.custom_minimum_size = Vector2(0, 4)
+	vb.add_child(spacer2)
 
-	_ctrl_lbl = Label.new()
-	_ctrl_lbl.add_theme_font_size_override("font_size", 15)
-	_ctrl_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ctrl_row.add_child(_ctrl_lbl)
+	# Live Controller Status Strip
+	_main_ctrl_lbl = Label.new()
+	_main_ctrl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_label(_main_ctrl_lbl, 13, Color(0.76, 0.84, 0.96), false, false)
+	vb.add_child(_main_ctrl_lbl)
+
+func _enter_mode(m: int) -> void:
+	selected_mode = m
+	if input_manager:
+		input_manager.auto_assign_for_mode(selected_mode)
+	active_picker = 0
+	_set_screen(Screen.CHAR_SELECT)
+
+# ==============================================================================
+# SCREEN 2: TEKKEN 8 OPEN-STAGE CHARACTER SELECT
+# ==============================================================================
+func _build_char_select() -> void:
+	_select_root = Control.new()
+	_select_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_select_root.visible = false
+	add_child(_select_root)
+
+	# 1. TOP HEADER BAR (Cleanly anchored top, centered title)
+	var top_bar := PanelContainer.new()
+	top_bar.anchor_left = 0.0
+	top_bar.anchor_right = 1.0
+	top_bar.anchor_top = 0.0
+	top_bar.anchor_bottom = 0.0
+	top_bar.offset_bottom = 64.0
+	top_bar.add_theme_stylebox_override("panel", UITheme.make_panel_style(
+		Color(0.04, 0.05, 0.09, 0.88),
+		Color(1.0, 0.22, 0.36, 0.7),
+		0, 0, 20, 10
+	))
+	_select_root.add_child(top_bar)
+
+	var top_h := HBoxContainer.new()
+	top_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_h.add_theme_constant_override("separation", 14)
+	top_bar.add_child(top_h)
+
+	var back_btn := Button.new()
+	back_btn.text = "← MENU"
+	back_btn.custom_minimum_size = Vector2(110, 38)
+	UITheme.style_button(back_btn, Color(0.14, 0.16, 0.24), Color(0.45, 0.55, 0.72), 14, false, 1)
+	back_btn.pressed.connect(func() -> void: _set_screen(Screen.MAIN_MENU))
+	top_h.add_child(back_btn)
+
+	_sel_mode_lbl = Label.new()
+	_sel_mode_lbl.text = "CHARACTER SELECT  —  LOCAL VERSUS"
+	_sel_mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sel_mode_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_label(_sel_mode_lbl, 22, Color(1.0, 0.95, 0.90), true, true)
+	top_h.add_child(_sel_mode_lbl)
 
 	var swap_btn := Button.new()
 	swap_btn.text = "SWAP P1 ↔ P2"
-	swap_btn.custom_minimum_size = Vector2(140, 34)
+	swap_btn.custom_minimum_size = Vector2(140, 38)
+	UITheme.style_button(swap_btn, Color(0.12, 0.18, 0.28), Color(0.24, 0.78, 1.0), 13, false, 1)
 	swap_btn.pressed.connect(func() -> void:
 		if input_manager:
 			input_manager.swap_p1_p2_sources()
-			_refresh_labels()
+			_refresh_ui()
 	)
-	ctrl_row.add_child(swap_btn)
+	top_h.add_child(swap_btn)
 
-	var touch_p2_btn := Button.new()
-	touch_p2_btn.text = "P2: TOUCH"
-	touch_p2_btn.custom_minimum_size = Vector2(115, 34)
-	touch_p2_btn.pressed.connect(func() -> void:
+	var p2_touch_btn := Button.new()
+	p2_touch_btn.text = "P2: TOUCH"
+	p2_touch_btn.custom_minimum_size = Vector2(110, 38)
+	UITheme.style_button(p2_touch_btn, Color(0.18, 0.12, 0.22), Color(1.0, 0.35, 0.50), 13, false, 1)
+	p2_touch_btn.pressed.connect(func() -> void:
 		if input_manager:
 			input_manager.p2_source = InputManager.ControlSource.TOUCH
-			_refresh_labels()
+			_refresh_ui()
 	)
-	ctrl_row.add_child(touch_p2_btn)
+	top_h.add_child(p2_touch_btn)
 
-	# Character Select Split (P1 Left | P2 Right)
-	var sel_row := HBoxContainer.new()
-	sel_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sel_row.add_theme_constant_override("separation", 20)
-	root.add_child(sel_row)
+	# 2. LEFT P1 STATS PANEL & RIGHT P2 STATS PANEL (Center stays OPEN for 3D Fighters!)
+	var p1_panel := _build_side_card(0)
+	p1_panel.anchor_left = 0.0
+	p1_panel.anchor_right = 0.0
+	p1_panel.anchor_top = 0.13
+	p1_panel.anchor_bottom = 0.64
+	p1_panel.offset_left = 20.0
+	p1_panel.offset_right = 310.0
+	_select_root.add_child(p1_panel)
 
-	sel_row.add_child(_build_player_select_box(0))
-	sel_row.add_child(_build_player_select_box(1))
+	var p2_panel := _build_side_card(1)
+	p2_panel.anchor_left = 1.0
+	p2_panel.anchor_right = 1.0
+	p2_panel.anchor_top = 0.13
+	p2_panel.anchor_bottom = 0.64
+	p2_panel.offset_left = -310.0
+	p2_panel.offset_right = -20.0
+	_select_root.add_child(p2_panel)
 
-	# Start Battle Button
-	var start_row := HBoxContainer.new()
-	start_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	root.add_child(start_row)
+	# 3. BOTTOM CENTERED TEKKEN ROSTER DOCK + BIG FIGHT BUTTON
+	var bot_panel := PanelContainer.new()
+	bot_panel.anchor_left = 0.0
+	bot_panel.anchor_right = 1.0
+	bot_panel.anchor_top = 1.0
+	bot_panel.anchor_bottom = 1.0
+	bot_panel.offset_top = -225.0
+	bot_panel.offset_bottom = 0.0
+	bot_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(
+		Color(0.03, 0.04, 0.08, 0.88),
+		Color(0.25, 0.65, 0.95, 0.45),
+		1, 0, 20, 12
+	))
+	_select_root.add_child(bot_panel)
 
-	var start_btn := Button.new()
-	start_btn.text = "GET READY FOR THE NEXT BATTLE  —  FIGHT!"
-	start_btn.custom_minimum_size = Vector2(460, 56)
-	start_btn.add_theme_font_size_override("font_size", 20)
-	var ssb := StyleBoxFlat.new()
-	ssb.bg_color = Color(0.92, 0.16, 0.30)
-	ssb.border_color = Color(1.0, 0.85, 0.3)
-	ssb.set_border_width_all(2)
-	ssb.set_corner_radius_all(12)
-	start_btn.add_theme_stylebox_override("normal", ssb)
-	var ssb_h := ssb.duplicate() as StyleBoxFlat
-	ssb_h.bg_color = Color(1.0, 0.24, 0.38)
-	start_btn.add_theme_stylebox_override("hover", ssb_h)
-	start_btn.pressed.connect(_launch)
-	start_row.add_child(start_btn)
+	var bot_v := VBoxContainer.new()
+	bot_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	bot_v.add_theme_constant_override("separation", 10)
+	bot_panel.add_child(bot_v)
 
-func _build_player_select_box(player_idx: int) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.13, 0.84)
-	sb.border_color = Color(0.25, 0.72, 1.0, 0.7) if player_idx == 0 else Color(1.0, 0.28, 0.42, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(14)
-	panel.add_theme_stylebox_override("panel", sb)
+	# Row 1: Centered Picker Toggle (Selecting for P1 vs P2) + Controller Status
+	var pick_row := HBoxContainer.new()
+	pick_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pick_row.add_theme_constant_override("separation", 12)
+	bot_v.add_child(pick_row)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	panel.add_child(vb)
+	_picker_p1_btn = Button.new()
+	_picker_p1_btn.text = "SELECTING: P1"
+	_picker_p1_btn.custom_minimum_size = Vector2(150, 32)
+	_picker_p1_btn.pressed.connect(func() -> void:
+		active_picker = 0
+		_refresh_ui()
+	)
+	pick_row.add_child(_picker_p1_btn)
 
-	var hdr := Label.new()
-	hdr.text = "PLAYER 1 FIGHTER" if player_idx == 0 else "PLAYER 2 / CPU FIGHTER"
-	hdr.add_theme_font_size_override("font_size", 18)
-	hdr.modulate = Color(0.35, 0.82, 1.0) if player_idx == 0 else Color(1.0, 0.42, 0.5)
-	vb.add_child(hdr)
+	_picker_p2_btn = Button.new()
+	_picker_p2_btn.text = "SELECTING: P2"
+	_picker_p2_btn.custom_minimum_size = Vector2(150, 32)
+	_picker_p2_btn.pressed.connect(func() -> void:
+		active_picker = 1
+		_refresh_ui()
+	)
+	pick_row.add_child(_picker_p2_btn)
 
-	var grid := HBoxContainer.new()
-	grid.add_theme_constant_override("separation", 8)
-	vb.add_child(grid)
+	_sel_ctrl_lbl = Label.new()
+	UITheme.apply_label(_sel_ctrl_lbl, 13, Color(0.75, 0.86, 1.0), false, false)
+	pick_row.add_child(_sel_ctrl_lbl)
+
+	# Row 2: Centered 4-Fighter Roster Portraits
+	var roster_row := HBoxContainer.new()
+	roster_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	roster_row.add_theme_constant_override("separation", 14)
+	bot_v.add_child(roster_row)
 
 	for i in range(roster.size()):
 		var ch: Dictionary = roster[i]
 		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(185, 76)
 		btn.text = "%s\n%s" % [ch["name"], ch["subtitle"]]
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 66)
 		var ci := i
 		btn.pressed.connect(func() -> void:
-			if player_idx == 0:
+			if active_picker == 0:
 				p1_idx = ci
 			else:
 				p2_idx = ci
-			_refresh_labels()
-			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"])
+			_refresh_ui()
+			preview_changed.emit(roster[p1_idx]["id"], roster[p2_idx]["id"], active_picker)
 		)
-		grid.add_child(btn)
-		if player_idx == 0:
-			_p1_cards.append(btn)
-		else:
-			_p2_cards.append(btn)
+		roster_row.add_child(btn)
+		_roster_cards.append(btn)
 
-	var info := Label.new()
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_size_override("font_size", 14)
-	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(info)
+	# Row 3: Centered Big Tekken FIGHT! Button
+	var fight_center := HBoxContainer.new()
+	fight_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	bot_v.add_child(fight_center)
+
+	var fight_btn := Button.new()
+	fight_btn.text = "GET READY FOR THE NEXT BATTLE  —  FIGHT!"
+	fight_btn.custom_minimum_size = Vector2(490, 50)
+	UITheme.style_button(fight_btn, Color(0.86, 0.14, 0.28), Color(1.0, 0.82, 0.24), 19, true, 2)
+	fight_btn.pressed.connect(_launch)
+	fight_center.add_child(fight_btn)
+
+func _build_side_card(player_idx: int) -> PanelContainer:
+	var col_border := Color(0.22, 0.80, 1.0, 0.85) if player_idx == 0 else Color(1.0, 0.24, 0.38, 0.85)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(
+		Color(0.05, 0.06, 0.11, 0.80), col_border, 2, 12, 16, 14
+	))
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+
+	var tag := Label.new()
+	tag.text = "PLAYER 1" if player_idx == 0 else "PLAYER 2 / CPU"
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if player_idx == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.apply_label(tag, 13, col_border, false, false)
+	vb.add_child(tag)
+
+	var name_lbl := Label.new()
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if player_idx == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.apply_label(name_lbl, 34, Color.WHITE, true, true)
+	vb.add_child(name_lbl)
+
+	var style_lbl := Label.new()
+	style_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if player_idx == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.apply_label(style_lbl, 14, Color(0.82, 0.88, 0.98), false, false)
+	vb.add_child(style_lbl)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 2)
+	sep.color = col_border
+	vb.add_child(sep)
+
+	var stat_names := ["POWER", "SPEED", "RANGE", "GRAPPLE"]
+	var bars := []
+	for sn in stat_names:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 8)
+		vb.add_child(r)
+		var sl := Label.new()
+		sl.text = sn
+		sl.custom_minimum_size = Vector2(72, 0)
+		UITheme.apply_label(sl, 12, Color(0.75, 0.82, 0.92), false, false)
+		r.add_child(sl)
+
+		var pb := ProgressBar.new()
+		pb.max_value = 100.0
+		pb.show_percentage = false
+		pb.custom_minimum_size = Vector2(0, 12)
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bg_sb := StyleBoxFlat.new()
+		bg_sb.bg_color = Color(0.12, 0.14, 0.20)
+		bg_sb.set_corner_radius_all(3)
+		var fl_sb := StyleBoxFlat.new()
+		fl_sb.bg_color = col_border
+		fl_sb.set_corner_radius_all(3)
+		pb.add_theme_stylebox_override("background", bg_sb)
+		pb.add_theme_stylebox_override("fill", fl_sb)
+		r.add_child(pb)
+		bars.append(pb)
+
+	var moves_lbl := Label.new()
+	moves_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	moves_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UITheme.apply_label(moves_lbl, 12, Color(0.86, 0.90, 0.96), false, false)
+	vb.add_child(moves_lbl)
+
 	if player_idx == 0:
-		_p1_info = info
+		_p1_name_lbl = name_lbl
+		_p1_style_lbl = style_lbl
+		_p1_stat_bars = bars
+		_p1_moves_lbl = moves_lbl
 	else:
-		_p2_info = info
+		_p2_name_lbl = name_lbl
+		_p2_style_lbl = style_lbl
+		_p2_stat_bars = bars
+		_p2_moves_lbl = moves_lbl
 
 	return panel
 
-func _refresh_labels() -> void:
-	if _diff_btn == null or roster.is_empty():
+func _refresh_ui() -> void:
+	if _diff_pill_btn == null or roster.is_empty():
 		return
-	for i in range(_mode_btns.size()):
-		var active := (i == selected_mode)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.9, 0.2, 0.34) if active else Color(0.14, 0.17, 0.25)
-		sb.set_corner_radius_all(8)
-		_mode_btns[i].add_theme_stylebox_override("normal", sb)
 
-	_diff_btn.visible = selected_mode == CombatEngine.MatchMode.VS_CPU
 	var diff_names := ["BEGINNER", "WARRIOR", "TEKKEN GOD"]
-	_diff_btn.text = "CPU: %s" % diff_names[selected_diff]
+	_diff_pill_btn.text = "CPU: %s" % diff_names[selected_diff]
 
+	var ctrl_text := ""
 	if input_manager:
-		_ctrl_lbl.text = "CONTROLLERS DETECTED: %d   |   P1: %s   |   P2: %s" % [
+		ctrl_text = "PADS: %d  •  P1: %s  •  P2: %s" % [
 			input_manager.connected_joypads.size(),
 			input_manager.get_source_label(input_manager.p1_source),
 			input_manager.get_source_label(input_manager.p2_source)
 		]
+	_main_ctrl_lbl.text = ctrl_text
+	if _sel_ctrl_lbl:
+		_sel_ctrl_lbl.text = ctrl_text
 
+	var mode_names := ["LOCAL VERSUS (2P)", "ARCADE (1P VS CPU)", "PRACTICE MODE"]
+	if _sel_mode_lbl:
+		_sel_mode_lbl.text = "CHARACTER SELECT  —  %s" % mode_names[selected_mode]
+
+	# Picker button highlights
+	if _picker_p1_btn and _picker_p2_btn:
+		UITheme.style_button(
+			_picker_p1_btn,
+			Color(0.12, 0.42, 0.65) if active_picker == 0 else Color(0.10, 0.12, 0.18),
+			Color(0.24, 0.85, 1.0) if active_picker == 0 else Color(0.32, 0.38, 0.48),
+			13, false, 2 if active_picker == 0 else 1
+		)
+		UITheme.style_button(
+			_picker_p2_btn,
+			Color(0.65, 0.12, 0.24) if active_picker == 1 else Color(0.10, 0.12, 0.18),
+			Color(1.0, 0.26, 0.40) if active_picker == 1 else Color(0.32, 0.38, 0.48),
+			13, false, 2 if active_picker == 1 else 1
+		)
+
+	# Roster cards
 	for i in range(roster.size()):
-		_style_card(_p1_cards[i], roster[i]["accent"], i == p1_idx)
-		_style_card(_p2_cards[i], roster[i]["accent"], i == p2_idx)
+		if i >= _roster_cards.size():
+			break
+		var ch: Dictionary = roster[i]
+		var is_p1 := (i == p1_idx)
+		var is_p2 := (i == p2_idx)
+		var tag := ""
+		if is_p1 and is_p2:
+			tag = " [P1 / P2]"
+		elif is_p1:
+			tag = " [P1]"
+		elif is_p2:
+			tag = " [P2]"
+		_roster_cards[i].text = "%s%s\n%s" % [ch["name"], tag, ch["subtitle"]]
+		var accent: Color = ch["accent"]
+		var border := Color(0.24, 0.85, 1.0) if is_p1 else (Color(1.0, 0.24, 0.38) if is_p2 else Color(0.28, 0.32, 0.42))
+		var bg := Color(accent.r * 0.38, accent.g * 0.38, accent.b * 0.38, 0.94) if (is_p1 or is_p2) else Color(0.09, 0.11, 0.17, 0.90)
+		UITheme.style_button(_roster_cards[i], bg, border, 15, false, 3 if (is_p1 or is_p2) else 1)
 
-	_p1_info.text = _format_fighter_info(roster[p1_idx])
-	_p2_info.text = _format_fighter_info(roster[p2_idx])
+	# Update Left P1 & Right P2 showcase panels
+	_update_side_card(roster[p1_idx], _p1_name_lbl, _p1_style_lbl, _p1_stat_bars, _p1_moves_lbl)
+	_update_side_card(roster[p2_idx], _p2_name_lbl, _p2_style_lbl, _p2_stat_bars, _p2_moves_lbl)
 
-func _style_card(btn: Button, accent: Color, selected: bool) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.92) if selected else Color(0.11, 0.13, 0.19, 0.85)
-	sb.border_color = accent if selected else Color(0.28, 0.32, 0.42)
-	sb.set_border_width_all(3 if selected else 1)
-	sb.set_corner_radius_all(10)
-	btn.add_theme_stylebox_override("normal", sb)
-
-func _format_fighter_info(ch: Dictionary) -> String:
+func _update_side_card(ch: Dictionary, name_l: Label, style_l: Label, bars: Array, moves_l: Label) -> void:
+	if name_l == null:
+		return
+	name_l.text = ch["name"]
+	style_l.text = "%s\n%s" % [ch["style"], ch["inspired_by"]]
 	var st: Dictionary = ch["stats"]
-	var txt := "%s — %s\nArchetype: %s\nPWR %d  |  SPD %d  |  RNG %d  |  GRP %d\n\nSignature Techniques:\n" % [
-		ch["name"], ch["style"], ch["inspired_by"],
-		st["power"], st["speed"], st["range"], st["grappling"]
-	]
+	var vals := [float(st["power"]), float(st["speed"]), float(st["range"]), float(st["grappling"])]
+	for i in range(mini(bars.size(), vals.size())):
+		(bars[i] as ProgressBar).value = vals[i]
+	var txt := "SIGNATURE MOVES:\n"
 	for k in range(mini(3, ch["key_moves"].size())):
 		txt += "• %s\n" % ch["key_moves"][k]
-	return txt
+	moves_l.text = txt
 
 func _launch() -> void:
 	start_match_requested.emit(roster[p1_idx]["id"], roster[p2_idx]["id"], selected_mode, selected_diff)

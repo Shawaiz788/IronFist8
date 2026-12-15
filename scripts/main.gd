@@ -48,9 +48,11 @@ func _ready() -> void:
 		add_child(rig)
 		rigs.append(rig)
 
-	# Initialize background preview match
+	# Initialize background preview match (fighters pose in badass folded-arms stance!)
 	combat_engine.setup_match(_cur_p1_id, _cur_p2_id, CombatEngine.MatchMode.VERSUS_2P)
 	_rebuild_rigs(_cur_p1_id, _cur_p2_id)
+	rigs[0].menu_preview_mode = true
+	rigs[1].menu_preview_mode = true
 
 	# 4. UI Layer (HUD + Touch Pads + Menu)
 	var ui_layer := CanvasLayer.new()
@@ -76,12 +78,16 @@ func _ready() -> void:
 
 	input_manager.controllers_changed.connect(_on_controllers_changed)
 
-func _on_preview_changed(p1_id: String, p2_id: String) -> void:
+func _on_preview_changed(p1_id: String, p2_id: String, changed_player: int) -> void:
 	_cur_p1_id = p1_id
 	_cur_p2_id = p2_id
 	sound_engine.play("ui_click", 0.04)
 	combat_engine.setup_match(p1_id, p2_id, CombatEngine.MatchMode.VERSUS_2P)
 	_rebuild_rigs(p1_id, p2_id)
+	rigs[0].menu_preview_mode = true
+	rigs[1].menu_preview_mode = true
+	if changed_player >= 0 and changed_player < rigs.size():
+		rigs[changed_player].play_select_taunt()
 
 func _on_start_match(p1_id: String, p2_id: String, mode: int, ai_diff: int) -> void:
 	_cur_p1_id = p1_id
@@ -93,6 +99,8 @@ func _on_start_match(p1_id: String, p2_id: String, mode: int, ai_diff: int) -> v
 	sound_engine.play("fight", 0.02)
 	combat_engine.setup_match(p1_id, p2_id, mode)
 	_rebuild_rigs(p1_id, p2_id)
+	rigs[0].menu_preview_mode = false
+	rigs[1].menu_preview_mode = false
 
 	in_match = true
 	is_paused = false
@@ -123,7 +131,10 @@ func _return_to_menu() -> void:
 	battle_hud.visible = false
 	touch_overlay.visible = false
 	menu_overlay.visible = true
+	menu_overlay.show_char_select()
 	combat_engine.setup_match(_cur_p1_id, _cur_p2_id, CombatEngine.MatchMode.VERSUS_2P)
+	rigs[0].menu_preview_mode = true
+	rigs[1].menu_preview_mode = true
 
 func _swap_inputs() -> void:
 	input_manager.swap_p1_p2_sources()
@@ -141,9 +152,10 @@ func _process(delta: float) -> void:
 		_pause_debounce -= delta
 
 	if not in_match:
-		# Dramatic low-angle heroic orbiting menu preview camera
-		_menu_orbit_angle += delta * 0.26
-		camera.position = Vector3(sin(_menu_orbit_angle) * 4.9, 1.65, cos(_menu_orbit_angle) * 4.9)
+		# Framing both real human fighters cleanly in the center of the Character Select / Main Menu!
+		_menu_orbit_angle += delta * 0.16
+		var sway := sin(_menu_orbit_angle) * 0.85
+		camera.position = Vector3(sway, 1.55, 4.45)
 		camera.look_at(Vector3(0.0, 1.08, 0.0), Vector3.UP)
 		for i in range(2):
 			rigs[i].sync_from_state(combat_engine.fighters[i], delta)
