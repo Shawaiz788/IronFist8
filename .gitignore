@@ -1,0 +1,10 @@
+# Godot 4
+.godot/
+builds/
+*.translation
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~

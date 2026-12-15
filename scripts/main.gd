@@ -1,0 +1,248 @@
+extends Node3D
+
+var arena: ArenaBuilder
+var camera: Camera3D
+var input_manager: InputManager
+var sound_engine: SoundEngine
+var combat_engine: CombatEngine
+var ai_opponent: AIOpponent
+
+var rigs: Array[FighterRig] = []
+var menu_overlay: MenuOverlay
+var battle_hud: BattleHUD
+var touch_overlay: TouchPadOverlay
+
+var in_match: bool = false
+var is_paused: bool = false
+var _pause_debounce: float = 0.0
+var _fixed_accum: float = 0.0
+var _menu_orbit_angle: float = 0.0
+var _cur_p1_id: String = "kazuo"
+var _cur_p2_id: String = "ren"
+var _cur_mode: int = CombatEngine.MatchMode.VERSUS_2P
+
+func _ready() -> void:
+	# 1. Core Subsystems
+	input_manager = InputManager.new()
+	add_child(input_manager)
+
+	sound_engine = SoundEngine.new()
+	add_child(sound_engine)
+
+	combat_engine = CombatEngine.new()
+	ai_opponent = AIOpponent.new()
+
+	# 2. 3D Arena & Dynamic Fighting Camera
+	arena = ArenaBuilder.new()
+	add_child(arena)
+
+	camera = Camera3D.new()
+	camera.fov = 46.0
+	camera.current = true
+	camera.position = Vector3(0.0, 2.35, 6.2)
+	add_child(camera)
+
+	# 3. 3D Fighter Rigs
+	for _i in range(2):
+		var rig := FighterRig.new()
+		add_child(rig)
+		rigs.append(rig)
+
+	# Initialize background preview match
+	combat_engine.setup_match(_cur_p1_id, _cur_p2_id, CombatEngine.MatchMode.VERSUS_2P)
+	_rebuild_rigs(_cur_p1_id, _cur_p2_id)
+
+	# 4. UI Layer (HUD + Touch Pads + Menu)
+	var ui_layer := CanvasLayer.new()
+	add_child(ui_layer)
+
+	battle_hud = BattleHUD.new()
+	battle_hud.visible = false
+	battle_hud.pause_requested.connect(_toggle_pause)
+	battle_hud.rematch_requested.connect(_restart_match)
+	battle_hud.char_select_requested.connect(_return_to_menu)
+	battle_hud.swap_controllers_requested.connect(_swap_inputs)
+	ui_layer.add_child(battle_hud)
+
+	touch_overlay = TouchPadOverlay.new()
+	touch_overlay.visible = false
+	ui_layer.add_child(touch_overlay)
+
+	menu_overlay = MenuOverlay.new()
+	menu_overlay.bind_input_manager(input_manager)
+	menu_overlay.preview_changed.connect(_on_preview_changed)
+	menu_overlay.start_match_requested.connect(_on_start_match)
+	ui_layer.add_child(menu_overlay)
+
+	input_manager.controllers_changed.connect(_on_controllers_changed)
+
+func _on_preview_changed(p1_id: String, p2_id: String) -> void:
+	_cur_p1_id = p1_id
+	_cur_p2_id = p2_id
+	sound_engine.play("ui_click", 0.04)
+	combat_engine.setup_match(p1_id, p2_id, CombatEngine.MatchMode.VERSUS_2P)
+	_rebuild_rigs(p1_id, p2_id)
+
+func _on_start_match(p1_id: String, p2_id: String, mode: int, ai_diff: int) -> void:
+	_cur_p1_id = p1_id
+	_cur_p2_id = p2_id
+	_cur_mode = mode
+	ai_opponent.difficulty = ai_diff
+	ai_opponent.reset()
+
+	sound_engine.play("fight", 0.02)
+	combat_engine.setup_match(p1_id, p2_id, mode)
+	_rebuild_rigs(p1_id, p2_id)
+
+	in_match = true
+	is_paused = false
+	menu_overlay.visible = false
+	battle_hud.visible = true
+	battle_hud.set_pause_visible(false, combat_engine, input_manager)
+	battle_hud.set_match_end_visible(false, "")
+	touch_overlay.configure(input_manager)
+
+func _rebuild_rigs(p1_id: String, p2_id: String) -> void:
+	rigs[0].build_character(CharacterRoster.get_by_id(p1_id))
+	rigs[1].build_character(CharacterRoster.get_by_id(p2_id))
+
+func _toggle_pause() -> void:
+	if not in_match or combat_engine.phase == CombatEngine.RoundPhase.MATCH_END:
+		return
+	is_paused = not is_paused
+	sound_engine.play("ui_click", 0.03)
+	battle_hud.set_pause_visible(is_paused, combat_engine, input_manager)
+
+func _restart_match() -> void:
+	_on_start_match(_cur_p1_id, _cur_p2_id, _cur_mode, ai_opponent.difficulty)
+
+func _return_to_menu() -> void:
+	in_match = false
+	is_paused = false
+	sound_engine.play("ui_click", 0.03)
+	battle_hud.visible = false
+	touch_overlay.visible = false
+	menu_overlay.visible = true
+	combat_engine.setup_match(_cur_p1_id, _cur_p2_id, CombatEngine.MatchMode.VERSUS_2P)
+
+func _swap_inputs() -> void:
+	input_manager.swap_p1_p2_sources()
+	sound_engine.play("ui_click", 0.03)
+	touch_overlay.configure(input_manager)
+	battle_hud.set_pause_visible(is_paused, combat_engine, input_manager)
+
+func _on_controllers_changed(_devices: Array[int]) -> void:
+	if in_match:
+		input_manager.auto_assign_for_mode(_cur_mode)
+		touch_overlay.configure(input_manager)
+
+func _process(delta: float) -> void:
+	if _pause_debounce > 0.0:
+		_pause_debounce -= delta
+
+	if not in_match:
+		# Dramatic orbiting menu preview camera
+		_menu_orbit_angle += delta * 0.28
+		camera.position = Vector3(sin(_menu_orbit_angle) * 6.0, 2.25, cos(_menu_orbit_angle) * 6.0)
+		camera.look_at(Vector3(0.0, 1.15, 0.0), Vector3.UP)
+		for i in range(2):
+			rigs[i].sync_from_state(combat_engine.fighters[i], delta)
+		return
+
+	# Pause toggle via Start / Escape
+	if _pause_debounce <= 0.0 and input_manager.is_pause_just_pressed():
+		_pause_debounce = 0.35
+		_toggle_pause()
+
+	if is_paused:
+		return
+
+	# Fixed 60Hz fighting-game simulation with cinematic slow-mo scaling!
+	var scaled_dt := delta * combat_engine.slowmo_scale
+	_fixed_accum = minf(_fixed_accum + scaled_dt, 0.08)
+
+	while _fixed_accum >= CombatEngine.FIXED_DT:
+		_fixed_accum -= CombatEngine.FIXED_DT
+		var p1_in := input_manager.poll_player(0, CombatEngine.FIXED_DT)
+		var p2_in: Dictionary
+		if combat_engine.mode == CombatEngine.MatchMode.VS_CPU:
+			p2_in = ai_opponent.generate_input(combat_engine, 1)
+		elif combat_engine.mode == CombatEngine.MatchMode.PRACTICE:
+			# Dummy blocks or stands cleanly in Practice Mode
+			p2_in = {"move": Vector2.ZERO, "btn1": false, "btn2": false, "btn3": false, "btn4": false, "throw": false, "power_crush": false, "heat": false, "rage": false, "sidestep_up": false, "sidestep_down": false}
+		else:
+			p2_in = input_manager.poll_player(1, CombatEngine.FIXED_DT)
+
+		combat_engine.step(p1_in, p2_in)
+		_consume_engine_events()
+
+	# Sync 3D fighters, camera, HUD, and touch indicators
+	for i in range(2):
+		rigs[i].sync_from_state(combat_engine.fighters[i], delta)
+	_update_battle_camera(delta)
+	battle_hud.sync_engine(combat_engine)
+	touch_overlay.update_state_indicators(combat_engine)
+
+	if combat_engine.phase == CombatEngine.RoundPhase.MATCH_END and combat_engine.winner_idx >= 0:
+		var w_name: String = combat_engine.fighters[combat_engine.winner_idx]["profile"]["name"]
+		battle_hud.set_match_end_visible(true, w_name)
+
+func _consume_engine_events() -> void:
+	for ev in combat_engine.pop_events():
+		match ev.get("type", ""):
+			"sfx":
+				sound_engine.play(ev.get("name", "light_hit"))
+			"banner":
+				battle_hud.show_banner(ev.get("text", ""), ev.get("sub", ""), ev.get("color", Color.WHITE))
+			"flash":
+				battle_hud.trigger_flash(ev.get("color", Color(1, 1, 1, 0.3)))
+			"spark":
+				var is_h: bool = ev.get("heavy", false)
+				var is_e: bool = ev.get("electric", false)
+				arena.spawn_hit_vfx(
+					ev.get("pos", Vector3.ZERO),
+					ev.get("color", Color.YELLOW),
+					is_e,
+					is_h,
+					ev.get("block", false),
+					float(ev.get("scale", 1.0))
+				)
+				if is_h or is_e:
+					input_manager.rumble_player(0, 0.45, 0.75, 0.16)
+					input_manager.rumble_player(1, 0.45, 0.75, 0.16)
+
+func _update_battle_camera(delta: float) -> void:
+	var p1: Vector3 = combat_engine.fighters[0]["pos"]
+	var p2: Vector3 = combat_engine.fighters[1]["pos"]
+	var mid := (p1 + p2) * 0.5
+	var diff := p2 - p1
+	var horiz_diff := Vector2(diff.x, diff.z)
+	var sep := horiz_diff.length()
+
+	# Perpendicular camera axis so camera stays perpendicular to the fight line even as fighters 3D-sidestep!
+	var fight_dir := horiz_diff.normalized() if sep > 0.01 else Vector2(1.0, 0.0)
+	var cam_side := Vector3(-fight_dir.y, 0.0, fight_dir.x)
+	if cam_side.z < 0.0:
+		cam_side = -cam_side
+
+	var target_pos: Vector3
+	var look_target: Vector3
+
+	if combat_engine.camera_focus_player >= 0:
+		# Dramatic Tekken 8 close-up zoom for Heat Burst / Heat Smash / Rage Art!
+		var fp: Vector3 = combat_engine.fighters[combat_engine.camera_focus_player]["pos"]
+		target_pos = fp + cam_side * 2.85 + Vector3(0.0, 1.55, 0.0)
+		look_target = fp + Vector3(0.0, 1.25, 0.0)
+	else:
+		var dist := clampf(3.8 + sep * 0.72, 4.4, 8.2)
+		var height := 2.05 + maxf(p1.y, p2.y) * 0.35
+		target_pos = Vector3(mid.x, 0.0, mid.z) + cam_side * dist + Vector3(0.0, height, 0.0)
+		look_target = Vector3(mid.x, 1.12 + maxf(p1.y, p2.y) * 0.3, mid.z)
+
+	# Impact Screen Shake
+	if combat_engine.screen_shake > 0.01:
+		var mag := combat_engine.screen_shake * 0.22
+		target_pos += Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
+
+	camera.position = camera.position.lerp(target_pos, clampf(delta * 8.5, 0.0, 1.0))
+	camera.look_at(look_target, Vector3.UP)

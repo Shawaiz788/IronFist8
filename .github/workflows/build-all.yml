@@ -1,0 +1,126 @@
+name: Build Iron Fist 8 (Windows, Android, iOS)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.3"
+
+jobs:
+  build-windows-and-android:
+    name: Build Windows (.exe) & Android (.apk)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare export directories & Android debug keystore
+        run: |
+          mkdir -p builds/windows builds/android ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Import project resources
+        run: |
+          godot --headless --import --quit || true
+
+      - name: Export Windows Desktop (.exe)
+        run: |
+          godot --headless --verbose --export-release "Windows Desktop" builds/windows/IronFist8.exe
+          ls -lh builds/windows/
+
+      - name: Export Android (.apk)
+        run: |
+          godot --headless --verbose --export-debug "Android" builds/android/IronFist8.apk
+          ls -lh builds/android/
+
+      - name: Upload Windows Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronFist8-Windows
+          path: builds/windows/
+          retention-days: 30
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronFist8-Android-APK
+          path: builds/android/IronFist8.apk
+          retention-days: 30
+
+  build-ios:
+    name: Build iOS / iPadOS (.ipa)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.3 & Export Templates on macOS
+        run: |
+          set -e
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          unzip -q godot.zip
+          rm godot.zip
+
+          TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q templates.tpz -d templates_tmp
+          mv templates_tmp/templates/* "$TEMPLATE_DIR/"
+          rm -rf templates.tpz templates_tmp
+
+      - name: Export iOS Xcode Project via Godot
+        run: |
+          set -e
+          mkdir -p builds/ios
+          ./Godot.app/Contents/MacOS/Godot --headless --import --quit || true
+          ./Godot.app/Contents/MacOS/Godot --headless --verbose --export-release "iOS" builds/ios/IronFist8.xcodeproj
+          ls -la builds/ios/
+
+      - name: Compile Unsigned iOS App & Package IPA
+        run: |
+          set -e
+          XCODEPROJ=$(find builds/ios -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME=$(xcodebuild -list -project "$XCODEPROJ" | awk '/Schemes:/{flag=1;next} flag && NF{print $1; exit}')
+          echo "Using project: $XCODEPROJ | scheme: $SCHEME"
+
+          xcodebuild build \
+            -project "$XCODEPROJ" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGN_ALLOWED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+          APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos" -maxdepth 2 -name "*.app" | head -n 1)
+          echo "Packaged app: $APP_PATH"
+          mkdir -p "$RUNNER_TEMP/ipa_stage/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa_stage/Payload/"
+          cd "$RUNNER_TEMP/ipa_stage"
+          zip -r -y "$RUNNER_TEMP/IronFist8.ipa" Payload
+          ls -lh "$RUNNER_TEMP/IronFist8.ipa"
+
+      - name: Upload iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronFist8-iOS-IPA
+          path: ${{ runner.temp }}/IronFist8.ipa
+          retention-days: 30
