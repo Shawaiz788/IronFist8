@@ -89,9 +89,9 @@ func _build_environment() -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.28, 0.34, 0.5)
 
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.48
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 0.92
 	env.tonemap_white = 4.0
 
 	if not is_mobile:
@@ -115,7 +115,7 @@ func _build_lights() -> void:
 	# Strong angled stadium directional moonlight with crisp real-time shadows
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(0.92, 0.95, 1.0)
-	sun.light_energy = 1.65
+	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.03
 	sun.rotation_degrees = Vector3(-48.0, 24.0, 0.0)
@@ -125,7 +125,7 @@ func _build_lights() -> void:
 	_spot_main = SpotLight3D.new()
 	_spot_main.position = Vector3(0.0, 9.5, 3.2)
 	_spot_main.light_color = Color(1.0, 0.96, 0.90)
-	_spot_main.light_energy = 6.5
+	_spot_main.light_energy = 2.8
 	_spot_main.spot_range = 22.0
 	_spot_main.spot_angle = 38.0
 	_spot_main.spot_attenuation = 1.2
@@ -199,7 +199,7 @@ func _build_arena_floor() -> void:
 	floor_inst.mesh = floor_mesh
 	floor_inst.position = Vector3(0.0, -0.07, 0.0)
 	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.55, 0.58, 0.68)
+	floor_mat.albedo_color = Color(0.20, 0.22, 0.28)
 	if asph_diff:
 		floor_mat.albedo_texture = asph_diff
 		floor_mat.uv1_scale = Vector3(5.0, 5.0, 5.0)
@@ -209,12 +209,12 @@ func _build_arena_floor() -> void:
 		floor_mat.normal_scale = 1.15
 	if asph_rough:
 		floor_mat.roughness_texture = asph_rough
-	# Rain-wet sheen reflects the Shanghai HDRI & neon lights!
-	floor_mat.metallic = 0.28
-	floor_mat.roughness = 0.30
+	# Rain-wet dark asphalt sheen reflects the Shanghai HDRI & neon lights!
+	floor_mat.metallic = 0.35
+	floor_mat.roughness = 0.26
 	floor_mat.clearcoat_enabled = true
-	floor_mat.clearcoat = 0.65
-	floor_mat.clearcoat_roughness = 0.18
+	floor_mat.clearcoat = 0.72
+	floor_mat.clearcoat_roughness = 0.16
 	floor_inst.material_override = floor_mat
 	add_child(floor_inst)
 
@@ -329,7 +329,6 @@ func _build_wall_barriers() -> void:
 				rail.mesh = rmesh
 				rail.position = Vector3(mid.x, ry, mid.z)
 				rail.look_at_from_position(rail.position, Vector3(0.0, ry, 0.0), Vector3.UP)
-				rail.rotate_object_local(Vector3.UP, PI * 0.5)
 				rail.material_override = rail_mat
 				add_child(rail)
 

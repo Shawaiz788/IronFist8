@@ -16,7 +16,7 @@ var _single_player_idx: int = 0
 var _dual_mode: bool = false
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func configure(im: InputManager) -> void:
@@ -92,7 +92,8 @@ func update_state_indicators(engine: CombatEngine) -> void:
 
 func _build_full_pad(player_idx: int) -> Control:
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.anchor_right = 1.0
+	root.anchor_bottom = 1.0
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Player badge

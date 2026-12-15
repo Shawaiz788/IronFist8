@@ -42,7 +42,7 @@ var _match_end_panel: Control
 var _match_end_title: Label
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hud()
 	_build_pause_menu()
@@ -153,11 +153,11 @@ func sync_engine(engine: CombatEngine) -> void:
 
 func _build_hud() -> void:
 	_flash_rect = ColorRect.new()
-	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_flash_rect)
+	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_flash_rect.color = Color(1, 1, 1, 0)
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash_rect.visible = false
-	add_child(_flash_rect)
 
 	var top := MarginContainer.new()
 	top.anchor_left = 0.0
@@ -307,9 +307,9 @@ func _build_hud() -> void:
 
 	# Centered Dramatic Tekken Banner (ROUND 1 / FIGHT / K.O.)
 	var banner_center := CenterContainer.new()
-	banner_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	banner_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(banner_center)
+	banner_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	banner_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_banner_box = PanelContainer.new()
 	_banner_box.custom_minimum_size = Vector2(560, 125)
@@ -343,26 +343,26 @@ func _make_layered_hp_bars(rtl: bool) -> Array:
 	))
 
 	var inner := Control.new()
-	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
 	holder.add_child(inner)
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var recov := ProgressBar.new()
-	recov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	inner.add_child(recov)
+	recov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	recov.max_value = CombatEngine.MAX_HP
 	recov.value = CombatEngine.MAX_HP
 	recov.show_percentage = false
 	recov.fill_mode = ProgressBar.FILL_END_TO_BEGIN if rtl else ProgressBar.FILL_BEGIN_TO_END
 	_set_bar_color(recov, Color(0.95, 0.96, 1.0, 0.88))
-	inner.add_child(recov)
 
 	var hp := ProgressBar.new()
-	hp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	inner.add_child(hp)
+	hp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hp.max_value = CombatEngine.MAX_HP
 	hp.value = CombatEngine.MAX_HP
 	hp.show_percentage = false
 	hp.fill_mode = ProgressBar.FILL_END_TO_BEGIN if rtl else ProgressBar.FILL_BEGIN_TO_END
 	var hp_fill := _set_bar_color(hp, Color(0.22, 0.88, 0.48))
-	inner.add_child(hp)
 
 	return [recov, hp, holder, hp_fill]
 
@@ -388,14 +388,14 @@ func _set_bar_color(bar: ProgressBar, col: Color) -> StyleBoxFlat:
 
 func _build_pause_menu() -> void:
 	_pause_panel = ColorRect.new()
-	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_pause_panel)
+	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.color = Color(0.02, 0.03, 0.06, 0.84)
 	_pause_panel.visible = false
-	add_child(_pause_panel)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(780, 520)
