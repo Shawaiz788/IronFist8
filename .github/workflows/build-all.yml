@@ -19,18 +19,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare export directories & Android debug keystore
+      - name: Prepare export templates, directories & Android debug keystore
         run: |
-          mkdir -p builds/windows builds/android ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
+          mkdir -p builds/windows builds/android "$HOME/.local/share/godot" "$HOME/.config/godot" "$HOME/.android"
+          if [ -d /root/.local/share/godot/export_templates ]; then
+            ln -sfn /root/.local/share/godot/export_templates "$HOME/.local/share/godot/export_templates"
+          fi
+          if [ -d /root/.config/godot ]; then
+            cp -rn /root/.config/godot/* "$HOME/.config/godot/" || true
+          fi
+          if [ -f /root/.android/debug.keystore ] && [ ! -f "$HOME/.android/debug.keystore" ]; then
+            cp /root/.android/debug.keystore "$HOME/.android/debug.keystore"
+          fi
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkey -v \
-              -keystore ~/.android/debug.keystore \
+              -keystore "$HOME/.android/debug.keystore" \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          ls -la "$HOME/.local/share/godot/export_templates/" || true
 
       - name: Import project resources
         run: |
