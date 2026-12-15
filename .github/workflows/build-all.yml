@@ -42,9 +42,19 @@ jobs:
           fi
           ls -la "$HOME/.local/share/godot/export_templates/" || true
 
-      - name: Import project resources
+      - name: Import ALL project resources (GLBs, HDRI, PBR textures, fonts)
         run: |
-          godot --headless --import --quit || true
+          set -e
+          godot --headless --path . --import
+          echo "=== Imported assets ==="
+          ls -lh .godot/imported/
+          for f in fighter_kazuo.glb fighter_ren.glb fighter_jaguar.glb fighter_drake.glb martial_anims.glb shanghai_bund_1k.hdr; do
+            if ! ls .godot/imported/${f}-* >/dev/null 2>&1; then
+              echo "ERROR: Required asset $f was NOT imported!"
+              exit 1
+            fi
+          done
+          echo "ALL 4 FIGHTER GLBs + ANIMATIONS + SHANGHAI HDRI IMPORTED CLEANLY!"
 
       - name: Export Windows Desktop (.exe)
         run: |
@@ -96,7 +106,8 @@ jobs:
         run: |
           set -e
           mkdir -p builds/ios
-          ./Godot.app/Contents/MacOS/Godot --headless --import --quit || true
+          ./Godot.app/Contents/MacOS/Godot --headless --path . --import
+          ls -lh .godot/imported/
           ./Godot.app/Contents/MacOS/Godot --headless --verbose --export-release "iOS" builds/ios/IronFist8.ipa
           ls -la builds/ios/
 

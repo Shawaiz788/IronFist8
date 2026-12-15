@@ -125,7 +125,7 @@ func _build_lights() -> void:
 	_spot_main = SpotLight3D.new()
 	_spot_main.position = Vector3(0.0, 9.5, 3.2)
 	_spot_main.light_color = Color(1.0, 0.96, 0.90)
-	_spot_main.light_energy = 2.8
+	_spot_main.light_energy = 1.85
 	_spot_main.spot_range = 22.0
 	_spot_main.spot_angle = 38.0
 	_spot_main.spot_attenuation = 1.2
@@ -199,7 +199,7 @@ func _build_arena_floor() -> void:
 	floor_inst.mesh = floor_mesh
 	floor_inst.position = Vector3(0.0, -0.07, 0.0)
 	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.20, 0.22, 0.28)
+	floor_mat.albedo_color = Color(0.11, 0.13, 0.18)
 	if asph_diff:
 		floor_mat.albedo_texture = asph_diff
 		floor_mat.uv1_scale = Vector3(5.0, 5.0, 5.0)
@@ -209,12 +209,12 @@ func _build_arena_floor() -> void:
 		floor_mat.normal_scale = 1.15
 	if asph_rough:
 		floor_mat.roughness_texture = asph_rough
-	# Rain-wet dark asphalt sheen reflects the Shanghai HDRI & neon lights!
-	floor_mat.metallic = 0.35
-	floor_mat.roughness = 0.26
+	# Rain-wet dark charcoal asphalt reflects neon lights cleanly without glare!
+	floor_mat.metallic = 0.25
+	floor_mat.roughness = 0.40
 	floor_mat.clearcoat_enabled = true
-	floor_mat.clearcoat = 0.72
-	floor_mat.clearcoat_roughness = 0.16
+	floor_mat.clearcoat = 0.35
+	floor_mat.clearcoat_roughness = 0.24
 	floor_inst.material_override = floor_mat
 	add_child(floor_inst)
 

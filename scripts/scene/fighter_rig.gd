@@ -39,10 +39,20 @@ var _hit_shake_timer: float = 0.0
 static func _ensure_anims_loaded() -> void:
 	if not _cached_anims.is_empty():
 		return
-	var anim_scene := load(ANIM_LIB_PATH) as PackedScene
-	if anim_scene == null:
+	var tmp: Node = null
+	if ResourceLoader.exists(ANIM_LIB_PATH):
+		var anim_scene := load(ANIM_LIB_PATH) as PackedScene
+		if anim_scene != null:
+			tmp = anim_scene.instantiate()
+	if tmp == null and FileAccess.file_exists(ANIM_LIB_PATH):
+		var bytes := FileAccess.get_file_as_bytes(ANIM_LIB_PATH)
+		if bytes.size() > 0:
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			if doc.append_from_buffer(bytes, "", state) == OK:
+				tmp = doc.generate_scene(state)
+	if tmp == null:
 		return
-	var tmp := anim_scene.instantiate()
 	var ap := _find_by_type_static(tmp, "AnimationPlayer") as AnimationPlayer
 	if ap != null:
 		for anim_name in ap.get_animation_list():
@@ -139,9 +149,8 @@ func build_character(char_profile: Dictionary) -> void:
 
 	# Load the fighter's distinct REAL multi-mesh 3D human character GLB!
 	var mpath: String = profile.get("model_path", "res://assets/models/fighter_kazuo.glb")
-	var scene_res := load(mpath) as PackedScene
-	if scene_res != null:
-		_model_root = scene_res.instantiate() as Node3D
+	_model_root = _instantiate_glb(mpath)
+	if _model_root != null:
 		# Character faces +Z; rotate +90 deg Y to align with +X CombatEngine forward!
 		_model_root.rotation.y = PI * 0.5
 		_model_root.scale = Vector3(b, h, b)
@@ -155,6 +164,21 @@ func build_character(char_profile: Dictionary) -> void:
 		if _anim_player and _anim_player.has_animation("Idle_Loop"):
 			_anim_player.play("Idle_Loop", 0.05)
 			_current_anim = "Idle_Loop"
+
+func _instantiate_glb(res_path: String) -> Node3D:
+	if ResourceLoader.exists(res_path):
+		var scene_res := load(res_path) as PackedScene
+		if scene_res != null:
+			return scene_res.instantiate() as Node3D
+	# Runtime GLTFDocument fallback if pre-import cache wasn't used
+	if FileAccess.file_exists(res_path):
+		var bytes := FileAccess.get_file_as_bytes(res_path)
+		if bytes.size() > 0:
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			if doc.append_from_buffer(bytes, "", state) == OK:
+				return doc.generate_scene(state) as Node3D
+	return null
 
 func _bind_animation_library() -> void:
 	# Create an AnimationPlayer on _model_root and remap every animation track
