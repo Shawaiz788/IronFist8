@@ -57,7 +57,9 @@ var slowmo_timer: float = 0.0
 var slowmo_scale: float = 1.0
 var camera_focus_player: int = -1 # -1 = normal, 0 or 1 = cinematic zoom
 var camera_cinematic_timer: float = 0.0
+var camera_zoom_punch: float = 0.0
 var screen_shake: float = 0.0
+var _final_slowmo_cd: float = 0.0
 
 # Events emitted each frame for VFX / Audio / HUD (cleared each tick by caller)
 var frame_events: Array[Dictionary] = []
@@ -114,7 +116,9 @@ func _create_fighter_state(idx: int, char_id: String) -> Dictionary:
 		"callout_timer": 0.0,
 		"practice_regen_delay": 0.0,
 		"dir_history": [], # Array of { "dir": Vector2i, "frame": int }
-		"tick_counter": 0
+		"tick_counter": 0,
+		"input_buffer": {},
+		"input_buffer_frames": 0
 	}
 
 func start_round(_is_first: bool = false) -> void:
@@ -152,6 +156,8 @@ func start_round(_is_first: bool = false) -> void:
 		f["callout_text"] = ""
 		f["callout_timer"] = 0.0
 		f["dir_history"] = []
+		f["input_buffer"] = {}
+		f["input_buffer_frames"] = 0
 
 	_update_facing()
 
@@ -186,6 +192,10 @@ func step(p1_in: Dictionary, p2_in: Dictionary) -> void:
 	# Decay global timers
 	if screen_shake > 0.0:
 		screen_shake = maxf(0.0, screen_shake - FIXED_DT * 2.8)
+	if camera_zoom_punch > 0.0:
+		camera_zoom_punch = maxf(0.0, camera_zoom_punch - FIXED_DT * 3.2)
+	if _final_slowmo_cd > 0.0:
+		_final_slowmo_cd = maxf(0.0, _final_slowmo_cd - FIXED_DT)
 	if camera_cinematic_timer > 0.0:
 		camera_cinematic_timer = maxf(0.0, camera_cinematic_timer - FIXED_DT)
 		if camera_cinematic_timer <= 0.0:
@@ -372,6 +382,19 @@ func _update_fighter(idx: int, inp: Dictionary) -> void:
 	var rdir := _relative_dir(idx, raw_move)
 	_record_dir(f, rdir)
 
+	# Record 8-frame universal input buffer so buttons pressed right before recovery/stun ends fire cleanly!
+	var has_attack_btn: bool = (
+		inp.get("btn1", false) or inp.get("btn2", false) or inp.get("btn3", false) or inp.get("btn4", false)
+		or inp.get("throw", false) or inp.get("power_crush", false) or inp.get("heat", false) or inp.get("rage", false)
+	)
+	if has_attack_btn:
+		f["input_buffer"] = inp.duplicate()
+		f["input_buffer_frames"] = 8
+	elif int(f["input_buffer_frames"]) > 0:
+		f["input_buffer_frames"] = int(f["input_buffer_frames"]) - 1
+		if int(f["input_buffer_frames"]) <= 0:
+			f["input_buffer"] = {}
+
 	f["state_frame"] += 1
 
 	# Locked / recovery states
@@ -493,8 +516,13 @@ func _update_fighter(idx: int, inp: Dictionary) -> void:
 		opp["combo_damage"] = 0.0
 		opp["tornado_used"] = false
 
-	# 1. Check attacks first!
-	if _try_start_attack(f, inp, rdir):
+	# 1. Check attacks first (live input OR 8-frame buffered input)!
+	var atk_inp: Dictionary = inp
+	if not has_attack_btn and int(f["input_buffer_frames"]) > 0:
+		atk_inp = f["input_buffer"]
+	if _try_start_attack(f, atk_inp, rdir):
+		f["input_buffer"] = {}
+		f["input_buffer_frames"] = 0
 		return
 
 	# 2. Check 3D Sidestep!
@@ -505,9 +533,10 @@ func _update_fighter(idx: int, inp: Dictionary) -> void:
 		f["sidestep_dir"] = ss_dir
 		f["sidestep_frames"] = 16
 		var side := _side_vec(idx) * float(ss_dir)
-		f["vel"].x = side.x * 5.8
-		f["vel"].z = side.z * 5.8
+		f["vel"].x = side.x * 6.2
+		f["vel"].z = side.z * 6.2
 		_push_event({"type": "sfx", "name": "whoosh"})
+		_push_event({"type": "dust", "pos": f["pos"], "count": 4})
 		return
 
 	# 3. Walking & Crouching
@@ -689,6 +718,15 @@ func _begin_move(f: Dictionary, mv: Dictionary) -> void:
 		_push_event({"type": "spark", "pos": f["pos"] + Vector3(0, 1.3, 0), "color": mv["fx_color"], "electric": true, "scale": 1.4})
 	else:
 		_push_event({"type": "sfx", "name": "whoosh"})
+
+	# Tekken 8 dramatic Final-Hit Slow-Mo when both fighters swing near K.O.!
+	var opp := fighters[1 - int(f["idx"])]
+	var dist := Vector2(opp["pos"].x - f["pos"].x, opp["pos"].z - f["pos"].z).length()
+	if _final_slowmo_cd <= 0.0 and dist < 2.8 and (f["hp"] <= 38.0 or opp["hp"] <= 38.0) and opp["state"] == FighterState.ATTACK:
+		_final_slowmo_cd = 4.5
+		slowmo_timer = 0.42
+		slowmo_scale = 0.28
+		camera_zoom_punch = 0.85
 
 func _resolve_attack_hits(attacker_idx: int, def_input: Dictionary) -> void:
 	var att := fighters[attacker_idx]
@@ -888,8 +926,11 @@ func _resolve_attack_hits(attacker_idx: int, def_input: Dictionary) -> void:
 	elif mv.get("homing", false):
 		_set_callout(att, "HOMING!", Color(0.28, 0.74, 1.0))
 
-	# Hit VFX + SFX
+	# Hit VFX + SFX + Impact Camera Punch + Defender Micro-Shake!
 	var heavy: bool = dmg >= 20.0 or is_counter or launch_vy > 0.0 or mv.get("rage_art", false) or mv.get("heat_smash", false)
+	if heavy or mv.get("electric", false):
+		camera_zoom_punch = maxf(camera_zoom_punch, 0.72 if mv.get("electric", false) else 0.55)
+	_push_event({"type": "hit_shake", "player": 1 - attacker_idx, "duration": 0.18 if heavy else 0.10})
 	_push_event({"type": "sfx", "name": "electric_hit" if mv.get("electric", false) else ("heavy_hit" if heavy else "light_hit")})
 	_push_event({
 		"type": "spark",
@@ -897,7 +938,7 @@ func _resolve_attack_hits(attacker_idx: int, def_input: Dictionary) -> void:
 		"color": mv["fx_color"],
 		"electric": mv.get("electric", false),
 		"heavy": heavy,
-		"scale": 1.6 if heavy else 1.0
+		"scale": 1.65 if heavy else 1.05
 	})
 
 func _execute_throw_break(attacker: Dictionary, defender: Dictionary) -> void:
@@ -985,7 +1026,8 @@ func _update_physics_and_bounds() -> void:
 					f["state_frame"] = 0
 					f["stun_frames"] = 26
 					_push_event({"type": "sfx", "name": "land"})
-					screen_shake = maxf(screen_shake, 0.22)
+					_push_event({"type": "dust", "pos": f["pos"], "count": 6})
+					screen_shake = maxf(screen_shake, 0.25)
 
 		# Friction when grounded
 		if f["pos"].y <= 0.01 and not (f["state"] in [FighterState.WALK_FWD, FighterState.WALK_BACK, FighterState.SIDESTEP]):

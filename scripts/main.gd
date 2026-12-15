@@ -37,9 +37,9 @@ func _ready() -> void:
 	add_child(arena)
 
 	camera = Camera3D.new()
-	camera.fov = 46.0
+	camera.fov = 38.0
 	camera.current = true
-	camera.position = Vector3(0.0, 2.35, 6.2)
+	camera.position = Vector3(0.0, 1.65, 4.8)
 	add_child(camera)
 
 	# 3. 3D Fighter Rigs
@@ -141,10 +141,10 @@ func _process(delta: float) -> void:
 		_pause_debounce -= delta
 
 	if not in_match:
-		# Dramatic orbiting menu preview camera
-		_menu_orbit_angle += delta * 0.28
-		camera.position = Vector3(sin(_menu_orbit_angle) * 6.0, 2.25, cos(_menu_orbit_angle) * 6.0)
-		camera.look_at(Vector3(0.0, 1.15, 0.0), Vector3.UP)
+		# Dramatic low-angle heroic orbiting menu preview camera
+		_menu_orbit_angle += delta * 0.26
+		camera.position = Vector3(sin(_menu_orbit_angle) * 4.9, 1.65, cos(_menu_orbit_angle) * 4.9)
+		camera.look_at(Vector3(0.0, 1.08, 0.0), Vector3.UP)
 		for i in range(2):
 			rigs[i].sync_from_state(combat_engine.fighters[i], delta)
 		return
@@ -196,6 +196,12 @@ func _consume_engine_events() -> void:
 				battle_hud.show_banner(ev.get("text", ""), ev.get("sub", ""), ev.get("color", Color.WHITE))
 			"flash":
 				battle_hud.trigger_flash(ev.get("color", Color(1, 1, 1, 0.3)))
+			"dust":
+				arena.spawn_dust(ev.get("pos", Vector3.ZERO), int(ev.get("count", 5)))
+			"hit_shake":
+				var pidx: int = int(ev.get("player", 0))
+				if pidx >= 0 and pidx < rigs.size():
+					rigs[pidx].trigger_hit_shake(float(ev.get("duration", 0.12)))
 			"spark":
 				var is_h: bool = ev.get("heavy", false)
 				var is_e: bool = ev.get("electric", false)
@@ -215,6 +221,7 @@ func _update_battle_camera(delta: float) -> void:
 	var p1: Vector3 = combat_engine.fighters[0]["pos"]
 	var p2: Vector3 = combat_engine.fighters[1]["pos"]
 	var mid := (p1 + p2) * 0.5
+	arena.track_combat_midpoint(mid)
 	var diff := p2 - p1
 	var horiz_diff := Vector2(diff.x, diff.z)
 	var sep := horiz_diff.length()
@@ -229,20 +236,23 @@ func _update_battle_camera(delta: float) -> void:
 	var look_target: Vector3
 
 	if combat_engine.camera_focus_player >= 0:
-		# Dramatic Tekken 8 close-up zoom for Heat Burst / Heat Smash / Rage Art!
+		# Dramatic Tekken 8 close-up angle for Heat Burst / Heat Smash / Rage Art!
 		var fp: Vector3 = combat_engine.fighters[combat_engine.camera_focus_player]["pos"]
-		target_pos = fp + cam_side * 2.85 + Vector3(0.0, 1.55, 0.0)
-		look_target = fp + Vector3(0.0, 1.25, 0.0)
+		var side_angle := (cam_side + Vector3(fight_dir.x, 0.0, fight_dir.y) * 0.38).normalized()
+		target_pos = fp + side_angle * 2.55 + Vector3(0.0, 1.38, 0.0)
+		look_target = fp + Vector3(0.0, 1.18, 0.0)
 	else:
-		var dist := clampf(3.8 + sep * 0.72, 4.4, 8.2)
-		var height := 2.05 + maxf(p1.y, p2.y) * 0.35
+		# Closer heroic Tekken 8 framing + impact zoom punch!
+		var base_dist := clampf(3.05 + sep * 0.68, 3.65, 6.8)
+		var dist := maxf(2.9, base_dist - combat_engine.camera_zoom_punch * 0.95)
+		var height := 1.48 + maxf(p1.y, p2.y) * 0.32
 		target_pos = Vector3(mid.x, 0.0, mid.z) + cam_side * dist + Vector3(0.0, height, 0.0)
-		look_target = Vector3(mid.x, 1.12 + maxf(p1.y, p2.y) * 0.3, mid.z)
+		look_target = Vector3(mid.x, 1.04 + maxf(p1.y, p2.y) * 0.28, mid.z)
 
 	# Impact Screen Shake
 	if combat_engine.screen_shake > 0.01:
-		var mag := combat_engine.screen_shake * 0.22
+		var mag := combat_engine.screen_shake * 0.24
 		target_pos += Vector3(randf_range(-mag, mag), randf_range(-mag, mag), 0.0)
 
-	camera.position = camera.position.lerp(target_pos, clampf(delta * 8.5, 0.0, 1.0))
+	camera.position = camera.position.lerp(target_pos, clampf(delta * 10.5, 0.0, 1.0))
 	camera.look_at(look_target, Vector3.UP)

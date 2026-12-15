@@ -1,15 +1,15 @@
 ; Engine configuration file.
-; Generated for Iron Fist 8 (Godot 4.3 — Windows, Android, iOS)
+; Iron Fist 8 (Godot 4.3 — Forward+ PBR on Windows, GL Compatibility on Mobile)
 
 config_version=5
 
 [application]
 
 config/name="Iron Fist 8"
-config/description="Tekken 8-inspired 3D fighting game for iOS, Android, and Windows with local 2P controller & touch multiplayer."
+config/description="Tekken 8-inspired 3D fighting game with real skeletal rigged fighters, PBR textures, HDRI lighting, and local 2P multiplayer."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
-boot_splash/bg_color=Color(0.04, 0.04, 0.07, 1)
+config/features=PackedStringArray("4.3", "Forward Plus")
+boot_splash/bg_color=Color(0.03, 0.03, 0.06, 1)
 config/icon="res://icon.svg"
 
 [display]
@@ -27,9 +27,10 @@ pointing/emulate_touch_from_mouse=true
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 textures/vram_compression/import_s3tc_bptc=true
-environment/defaults/default_clear_color=Color(0.03, 0.03, 0.06, 1)
-anti_aliasing/quality/msaa_3d=0
+environment/defaults/default_clear_color=Color(0.02, 0.025, 0.05, 1)
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=2048
