@@ -56,7 +56,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.05, 0.06, 0.12)
 	env.fog_density = 0.016
-	env.glow_enabled = true
+	var is_mobile := OS.get_name() == "iOS" or OS.get_name() == "Android"
+	env.glow_enabled = not is_mobile
 	env.glow_intensity = 0.65
 	env.glow_bloom = 0.25
 

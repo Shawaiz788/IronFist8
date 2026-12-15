@@ -273,6 +273,8 @@ func _build_player_select_box(player_idx: int) -> PanelContainer:
 	return panel
 
 func _refresh_labels() -> void:
+	if _diff_btn == null or roster.is_empty():
+		return
 	for i in range(_mode_btns.size()):
 		var active := (i == selected_mode)
 		var sb := StyleBoxFlat.new()

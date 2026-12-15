@@ -97,8 +97,28 @@ jobs:
           set -e
           mkdir -p builds/ios
           ./Godot.app/Contents/MacOS/Godot --headless --import --quit || true
-          ./Godot.app/Contents/MacOS/Godot --headless --verbose --export-release "iOS" builds/ios/IronFist8.xcodeproj
+          ./Godot.app/Contents/MacOS/Godot --headless --verbose --export-release "iOS" builds/ios/IronFist8.ipa
           ls -la builds/ios/
+
+      - name: Patch iOS Project & Info.plist for Sideloading on iPad/iPhone
+        run: |
+          set -e
+          # Clear restricted entitlements that break free-account sideloading (Sideloadly/AltStore/SideStore)
+          for ENT in $(find builds/ios -name "*.entitlements"); do
+            echo "Clearing entitlements in $ENT"
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > "$ENT"
+          done
+          # Ensure iPadOS full-screen landscape & universal device family in Info.plist
+          PLIST=$(find builds/ios -maxdepth 4 \( -name "*-Info.plist" -o -name "Info.plist" \) | head -n 1)
+          if [ -n "$PLIST" ]; then
+            echo "Patching Info.plist: $PLIST"
+            /usr/libexec/PlistBuddy -c "Delete :UIRequiresFullScreen" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Delete :UIDeviceFamily" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :UIDeviceFamily array" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :UIDeviceFamily:0 integer 1" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :UIDeviceFamily:1 integer 2" "$PLIST"
+          fi
 
       - name: Compile Unsigned iOS App & Package IPA
         run: |
@@ -114,14 +134,34 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            TARGETED_DEVICE_FAMILY="1,2" \
             CODE_SIGN_ALLOWED=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
             DEVELOPMENT_TEAM=""
 
           APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos" -maxdepth 2 -name "*.app" | head -n 1)
-          echo "Packaged app: $APP_PATH"
+          echo "Packaged app contents ($APP_PATH):"
+          ls -la "$APP_PATH"
+
+          # Guarantee .pck file is inside the .app bundle!
+          if ! ls "$APP_PATH"/*.pck >/dev/null 2>&1; then
+            PCK_SRC=$(find builds/ios -maxdepth 3 -name "*.pck" | head -n 1)
+            if [ -n "$PCK_SRC" ]; then
+              echo "Copying missing PCK ($PCK_SRC) into $APP_PATH/"
+              cp "$PCK_SRC" "$APP_PATH/"
+            else
+              echo "ERROR: No .pck file found!"
+              exit 1
+            fi
+          fi
+
+          # Ensure UIRequiresFullScreen is set in final compiled Info.plist too
+          /usr/libexec/PlistBuddy -c "Delete :UIRequiresFullScreen" "$APP_PATH/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$APP_PATH/Info.plist"
+
           mkdir -p "$RUNNER_TEMP/ipa_stage/Payload"
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa_stage/Payload/"
           cd "$RUNNER_TEMP/ipa_stage"

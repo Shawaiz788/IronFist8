@@ -69,10 +69,10 @@ func _ready() -> void:
 	ui_layer.add_child(touch_overlay)
 
 	menu_overlay = MenuOverlay.new()
+	ui_layer.add_child(menu_overlay)
 	menu_overlay.bind_input_manager(input_manager)
 	menu_overlay.preview_changed.connect(_on_preview_changed)
 	menu_overlay.start_match_requested.connect(_on_start_match)
-	ui_layer.add_child(menu_overlay)
 
 	input_manager.controllers_changed.connect(_on_controllers_changed)
 
