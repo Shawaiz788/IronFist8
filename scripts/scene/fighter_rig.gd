@@ -155,6 +155,7 @@ func build_character(char_profile: Dictionary) -> void:
 		_model_root.rotation.y = PI * 0.5
 		_model_root.scale = Vector3(b, h, b)
 		_body_pivot.add_child(_model_root)
+		_prepare_meshes(_model_root)
 
 		_skeleton = _find_by_type_static(_model_root, "Skeleton3D") as Skeleton3D
 		if _skeleton != null:
@@ -164,6 +165,15 @@ func build_character(char_profile: Dictionary) -> void:
 		if _anim_player and _anim_player.has_animation("Idle_Loop"):
 			_anim_player.play("Idle_Loop", 0.05)
 			_current_anim = "Idle_Loop"
+
+func _prepare_meshes(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.visible = true
+		mi.extra_cull_margin = 5.0
+		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	for ch in node.get_children():
+		_prepare_meshes(ch)
 
 func _instantiate_glb(res_path: String) -> Node3D:
 	if ResourceLoader.exists(res_path):

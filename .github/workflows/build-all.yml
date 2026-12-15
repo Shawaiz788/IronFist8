@@ -56,6 +56,11 @@ jobs:
           done
           echo "ALL 4 FIGHTER GLBs + ANIMATIONS + SHANGHAI HDRI IMPORTED CLEANLY!"
 
+      - name: Verify All 4 3D Fighter Rigs & Animations in Godot Headless
+        run: |
+          set -e
+          godot --headless --path . -s res://scripts/tools/verify_fighters.gd
+
       - name: Export Windows Desktop (.exe)
         run: |
           godot --headless --verbose --export-release "Windows Desktop" builds/windows/IronFist8.exe
