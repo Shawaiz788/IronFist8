@@ -36,7 +36,11 @@ func _init() -> void:
 				return
 
 		if stage == "anims" or stage == "all":
-			if rig._anim_player == null or not rig._anim_player.has_animation("Idle_Loop"):
+			var idle_a := rig.resolve_anim("Idle_Loop")
+			var walk_a := rig.resolve_anim("Walk_Loop")
+			var fold_a := rig.resolve_anim("Idle_FoldArms_Loop")
+			var atk_a := rig.resolve_anim("Sword_Regular_A")
+			if rig._anim_player == null or idle_a == "" or walk_a == "" or fold_a == "" or atk_a == "":
 				printerr("FAIL anims for ", ch["id"], " avail=", rig._anim_player.get_animation_list() if rig._anim_player else [])
 				quit(1)
 				return
@@ -67,8 +71,9 @@ func _init() -> void:
 
 			var rec_hand := rig._skeleton.get_bone_global_pose(hand_idx).origin
 			var drift := rec_hand.distance_to(ref_hand)
-			print("Stance ", ch["id"], ": anim=", rig._anim_player.current_animation, " playing=", rig._anim_player.is_playing(), " drift=", drift)
-			if rig._anim_player.current_animation != "Idle_Loop" or not rig._anim_player.is_playing() or drift > 0.12:
+			var expected_idle := rig.resolve_anim("Idle_Loop")
+			print("Stance ", ch["id"], ": anim=", rig._anim_player.current_animation, " expected=", expected_idle, " playing=", rig._anim_player.is_playing(), " drift=", drift)
+			if String(rig._anim_player.current_animation) != expected_idle or not rig._anim_player.is_playing() or drift > 0.12:
 				printerr("FAIL stance for ", ch["id"], " drift=", drift)
 				quit(1)
 				return

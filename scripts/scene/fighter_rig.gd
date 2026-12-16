@@ -28,6 +28,7 @@ var _trail_mat: StandardMaterial3D
 var _trail_points: Array = []
 
 var _current_anim: String = ""
+var _anim_lookup: Dictionary = {}
 var _last_state: int = -1
 var _last_move_id: String = ""
 var _anim_time: float = 0.0
@@ -152,10 +153,11 @@ func build_character(char_profile: Dictionary) -> void:
 			_bind_animation_library()
 			_attach_fighter_fx()
 
-		if _anim_player and _anim_player.has_animation("Idle_Loop"):
-			_anim_player.play("Idle_Loop", 0.0)
+		var idle_name := resolve_anim("Idle_Loop")
+		if _anim_player and idle_name != "":
+			_anim_player.play(idle_name, 0.0)
 			_anim_player.advance(0.0)
-			_current_anim = "Idle_Loop"
+			_current_anim = idle_name
 
 func _prepare_meshes(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -183,17 +185,49 @@ func _instantiate_glb(res_path: String) -> Node3D:
 func _bind_animation_library() -> void:
 	# Use the fighter GLB's native Godot-imported AnimationPlayer directly!
 	_anim_player = _find_by_type_static(_model_root, "AnimationPlayer") as AnimationPlayer
+	_anim_lookup.clear()
 	if _anim_player == null:
 		return
 	_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	# Ensure every _Loop animation loops smoothly forever!
-	for anim_name in _anim_player.get_animation_list():
-		var anim := _anim_player.get_animation(anim_name)
+
+	# Godot 4.3 glTF importer strips "_Loop" / "-loop" suffixes (e.g. "Idle_Loop" -> "Idle")!
+	# Index every real animation under both its exact name and logical aliases so lookup never misses!
+	var loop_bases := ["idle", "idle_foldarms", "walk", "jog_fwd", "sprint", "jump", "slide", "dance", "swim", "swim_idle"]
+	for raw_name in _anim_player.get_animation_list():
+		var full := String(raw_name)
+		var short := full.split("/")[-1]
+		var low := short.to_lower()
+		_anim_lookup[full] = full
+		_anim_lookup[short] = full
+		_anim_lookup[low] = full
+		if low.ends_with("_loop"):
+			_anim_lookup[low.substr(0, low.length() - 5)] = full
+		else:
+			_anim_lookup[low + "_loop"] = full
+
+		var anim := _anim_player.get_animation(raw_name)
 		if anim != null:
-			if String(anim_name).ends_with("_Loop") or String(anim_name) == "Swim_Idle":
+			var base := low.substr(0, low.length() - 5) if low.ends_with("_loop") else low
+			if low.ends_with("_loop") or base in loop_bases:
 				anim.loop_mode = Animation.LOOP_LINEAR
 			else:
 				anim.loop_mode = Animation.LOOP_NONE
+
+func resolve_anim(logical_name: String) -> String:
+	if _anim_player == null:
+		return ""
+	if _anim_lookup.has(logical_name):
+		return String(_anim_lookup[logical_name])
+	var low := logical_name.to_lower()
+	if _anim_lookup.has(low):
+		return String(_anim_lookup[low])
+	if low.ends_with("_loop"):
+		var stripped := low.substr(0, low.length() - 5)
+		if _anim_lookup.has(stripped):
+			return String(_anim_lookup[stripped])
+	if _anim_player.has_animation(logical_name):
+		return logical_name
+	return ""
 
 func _attach_fighter_fx() -> void:
 	var cid: String = profile.get("id", "kazuo")
@@ -264,9 +298,10 @@ func trigger_hit_shake(duration: float = 0.14) -> void:
 	_hit_shake_timer = maxf(_hit_shake_timer, duration)
 
 func play_select_taunt() -> void:
-	if _anim_player and _anim_player.has_animation("Yes"):
-		_anim_player.play("Yes", 0.08, 1.25)
-		_current_anim = "Yes"
+	var yes_a := resolve_anim("Yes")
+	if _anim_player and yes_a != "":
+		_anim_player.play(yes_a, 0.08, 1.25)
+		_current_anim = yes_a
 
 func get_strike_world_pos(is_kick: bool) -> Vector3:
 	if is_kick and _foot_r_attach != null:
@@ -301,13 +336,17 @@ func sync_from_state(f: Dictionary, dt: float) -> void:
 		_body_pivot.position = Vector3.ZERO
 		_body_pivot.rotation = Vector3.ZERO
 		if _anim_player:
-			if _current_anim == "Yes":
-				if not _anim_player.is_playing():
-					_anim_player.play("Idle_FoldArms_Loop", 0.18)
-					_current_anim = "Idle_FoldArms_Loop"
-			elif _current_anim != "Idle_FoldArms_Loop" and _anim_player.has_animation("Idle_FoldArms_Loop"):
-				_anim_player.play("Idle_FoldArms_Loop", 0.15)
-				_current_anim = "Idle_FoldArms_Loop"
+			var yes_a := resolve_anim("Yes")
+			var fold_a := resolve_anim("Idle_FoldArms_Loop")
+			if fold_a == "":
+				fold_a = resolve_anim("Idle_Loop")
+			if _current_anim == yes_a and yes_a != "":
+				if not _anim_player.is_playing() and fold_a != "":
+					_anim_player.play(fold_a, 0.18)
+					_current_anim = fold_a
+			elif _current_anim != fold_a and fold_a != "":
+				_anim_player.play(fold_a, 0.15)
+				_current_anim = fold_a
 			if _skeleton:
 				_skeleton.reset_bone_poses()
 			_anim_player.advance(dt)
@@ -532,18 +571,22 @@ func sync_from_state(f: Dictionary, dt: float) -> void:
 					target_anim = "Sword_Regular_A"
 					anim_speed = 2.0
 
-	# STEP 1: Trigger or recover AnimationPlayer cleanly!
-	if _anim_player and _anim_player.has_animation(target_anim):
-		var needs_play := restart_anim or target_anim != _current_anim or (target_anim.ends_with("_Loop") and not _anim_player.is_playing())
+	# STEP 1: Trigger or recover AnimationPlayer cleanly (using resolved Godot 4.3 clip name)!
+	var resolved_anim := resolve_anim(target_anim)
+	if resolved_anim == "":
+		resolved_anim = resolve_anim("Idle_Loop")
+	if _anim_player and resolved_anim != "":
+		var is_loop_clip := target_anim.ends_with("_Loop")
+		var needs_play := restart_anim or resolved_anim != _current_anim or (is_loop_clip and not _anim_player.is_playing())
 		if needs_play:
 			var blend := 0.04 if st == CombatEngine.FighterState.ATTACK else 0.12
 			if anim_speed < 0.0:
-				_anim_player.play_backwards(target_anim, blend)
+				_anim_player.play_backwards(resolved_anim, blend)
 				_anim_player.speed_scale = absf(anim_speed)
 			else:
-				_anim_player.play(target_anim, blend, anim_speed)
+				_anim_player.play(resolved_anim, blend, anim_speed)
 				_anim_player.speed_scale = 1.0
-			_current_anim = target_anim
+			_current_anim = resolved_anim
 
 	_last_state = st
 	_last_move_id = mv_id
