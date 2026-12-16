@@ -1034,20 +1034,33 @@ func _update_physics_and_bounds() -> void:
 			f["vel"].x *= 0.80
 			f["vel"].z *= 0.80
 
-		# Arena Wall Collision & WALL SPLAT!
-		var horiz := Vector2(f["pos"].x, f["pos"].z)
-		if horiz.length() > ARENA_RADIUS:
-			var n := horiz.normalized()
-			f["pos"].x = n.x * ARENA_RADIUS
-			f["pos"].z = n.y * ARENA_RADIUS
+		# Tunnel Corridor Wall Bounds & WALL SPLAT! (X = ±6.6m concrete barriers, Z = ±3.8m tunnel walls)
+		var wall_hit := false
+		var wall_n := Vector2.ZERO
+		if f["pos"].x > ARENA_RADIUS - 0.2:
+			f["pos"].x = ARENA_RADIUS - 0.2
+			wall_hit = true
+			wall_n = Vector2(1.0, 0.0)
+		elif f["pos"].x < -(ARENA_RADIUS - 0.2):
+			f["pos"].x = -(ARENA_RADIUS - 0.2)
+			wall_hit = true
+			wall_n = Vector2(-1.0, 0.0)
+		if f["pos"].z > 3.6:
+			f["pos"].z = 3.6
+			wall_hit = true
+			wall_n = Vector2(0.0, 1.0)
+		elif f["pos"].z < -3.8:
+			f["pos"].z = -3.8
+			wall_hit = true
+			wall_n = Vector2(0.0, -1.0)
 
-			# Trigger Wall Splat if knocked into wall hard!
-			var speed_out := Vector2(f["vel"].x, f["vel"].z).dot(n)
+		if wall_hit:
+			var speed_out := Vector2(f["vel"].x, f["vel"].z).dot(wall_n)
 			if speed_out > 2.2 and f["state"] in [FighterState.LAUNCHED, FighterState.TORNADO, FighterState.KNOCKDOWN, FighterState.HITSTUN]:
 				f["state"] = FighterState.WALL_SPLAT
 				f["state_frame"] = 0
 				f["stun_frames"] = 34
-				f["vel"] = Vector3(-n.x * 1.1, 1.2, -n.y * 1.1)
+				f["vel"] = Vector3(-wall_n.x * 1.1, 1.2, -wall_n.y * 1.1)
 				f["hp"] = maxf(0.0, f["hp"] - 10.0)
 				opp["combo_damage"] += 10.0
 				hitstop_frames = 7

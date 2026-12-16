@@ -37,9 +37,9 @@ func _ready() -> void:
 	add_child(arena)
 
 	camera = Camera3D.new()
-	camera.fov = 38.0
+	camera.fov = 40.0
 	camera.current = true
-	camera.position = Vector3(0.0, 1.65, 4.8)
+	camera.position = Vector3(0.0, 1.48, 4.5)
 	add_child(camera)
 
 	# 3. 3D Fighter Rigs
@@ -152,11 +152,11 @@ func _process(delta: float) -> void:
 		_pause_debounce -= delta
 
 	if not in_match:
-		# Framing both real human fighters cleanly in the center of the Character Select / Main Menu!
+		# Cinematic slight angled tunnel framing showcasing fighters + emerald exit doors + wet floor reflections!
 		_menu_orbit_angle += delta * 0.16
-		var sway := sin(_menu_orbit_angle) * 0.85
-		camera.position = Vector3(sway, 1.55, 4.45)
-		camera.look_at(Vector3(0.0, 1.08, 0.0), Vector3.UP)
+		var sway := sin(_menu_orbit_angle) * 0.75
+		camera.position = Vector3(sway, 1.42, 4.35)
+		camera.look_at(Vector3(0.0, 1.05, -0.35), Vector3.UP)
 		for i in range(2):
 			rigs[i].sync_from_state(combat_engine.fighters[i], delta)
 		return
@@ -254,12 +254,13 @@ func _update_battle_camera(delta: float) -> void:
 		target_pos = fp + side_angle * 2.55 + Vector3(0.0, 1.38, 0.0)
 		look_target = fp + Vector3(0.0, 1.18, 0.0)
 	else:
-		# Closer heroic Tekken 8 framing + impact zoom punch!
-		var base_dist := clampf(3.05 + sep * 0.68, 3.65, 6.8)
-		var dist := maxf(2.9, base_dist - combat_engine.camera_zoom_punch * 0.95)
-		var height := 1.48 + maxf(p1.y, p2.y) * 0.32
+		# Closer heroic Tekken 8 framing inside tunnel + impact zoom punch!
+		var base_dist := clampf(3.05 + sep * 0.65, 3.6, 5.8)
+		var dist := maxf(2.9, base_dist - combat_engine.camera_zoom_punch * 0.85)
+		var height := 1.42 + maxf(p1.y, p2.y) * 0.30
 		target_pos = Vector3(mid.x, 0.0, mid.z) + cam_side * dist + Vector3(0.0, height, 0.0)
-		look_target = Vector3(mid.x, 1.04 + maxf(p1.y, p2.y) * 0.28, mid.z)
+		target_pos.z = clampf(target_pos.z, -4.2, 6.2)
+		look_target = Vector3(mid.x, 1.02 + maxf(p1.y, p2.y) * 0.28, mid.z)
 
 	# Impact Screen Shake
 	if combat_engine.screen_shake > 0.01:

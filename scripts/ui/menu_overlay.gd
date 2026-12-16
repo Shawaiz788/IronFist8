@@ -185,7 +185,7 @@ func _build_main_menu() -> void:
 	vb.add_child(divider)
 
 	var sub := Label.new()
-	sub.text = "THE KING OF IRON FIST  •  NEO-SHIBUYA ARENA"
+	sub.text = "THE KING OF IRON FIST  •  VERONA UNDERPASS ARENA"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UITheme.apply_label(sub, 14, Color(0.55, 0.85, 1.0), false, true)
 	vb.add_child(sub)
