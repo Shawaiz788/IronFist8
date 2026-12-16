@@ -56,10 +56,17 @@ jobs:
           done
           echo "ALL 4 FIGHTER GLBs + ANIMATIONS + SHANGHAI HDRI IMPORTED CLEANLY!"
 
-      - name: Verify All 4 3D Fighter Rigs & Animations in Godot Headless
-        run: |
-          set -e
-          godot --headless --path . -s res://scripts/tools/verify_fighters.gd
+      - name: Check 1 - Load Fighter Models & Skeletons
+        run: godot --headless --path . -s res://scripts/tools/verify_fighters.gd -- --stage=models
+
+      - name: Check 2 - Verify Martial Animation Library Loaded
+        run: godot --headless --path . -s res://scripts/tools/verify_fighters.gd -- --stage=anims
+
+      - name: Check 3 - Verify Attack Return-to-Stance Pose
+        run: godot --headless --path . -s res://scripts/tools/verify_fighters.gd -- --stage=stance
+
+      - name: Check 4 - Verify Tunnel Arena & Wet Asphalt Shader
+        run: godot --headless --path . -s res://scripts/tools/verify_fighters.gd -- --stage=arena
 
       - name: Export Windows Desktop (.exe)
         run: |
