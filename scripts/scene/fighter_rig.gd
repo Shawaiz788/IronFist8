@@ -1,10 +1,6 @@
 class_name FighterRig
 extends Node3D
 
-const ANIM_LIB_PATH := "res://assets/models/martial_anims.glb"
-
-static var _cached_anims: Dictionary = {}
-
 var profile: Dictionary = {}
 var menu_preview_mode: bool = false
 
@@ -37,35 +33,6 @@ var _last_move_id: String = ""
 var _anim_time: float = 0.0
 var _hit_shake_timer: float = 0.0
 
-static func _ensure_anims_loaded() -> void:
-	if not _cached_anims.is_empty():
-		return
-	var tmp: Node = null
-	if ResourceLoader.exists(ANIM_LIB_PATH):
-		var anim_scene := load(ANIM_LIB_PATH) as PackedScene
-		if anim_scene != null:
-			tmp = anim_scene.instantiate()
-	if tmp == null and FileAccess.file_exists(ANIM_LIB_PATH):
-		var bytes := FileAccess.get_file_as_bytes(ANIM_LIB_PATH)
-		if bytes.size() > 0:
-			var doc := GLTFDocument.new()
-			var state := GLTFState.new()
-			if doc.append_from_buffer(bytes, "", state) == OK:
-				tmp = doc.generate_scene(state)
-	if tmp == null:
-		return
-	var ap := _find_by_type_static(tmp, "AnimationPlayer") as AnimationPlayer
-	if ap != null:
-		for anim_name in ap.get_animation_list():
-			var anim := ap.get_animation(anim_name)
-			if anim != null:
-				# Normalize key without any library prefix (e.g. "Idle_Loop")
-				var clean_name := String(anim_name).get_file()
-				if clean_name.contains("/"):
-					clean_name = clean_name.split("/")[-1]
-				_cached_anims[clean_name] = anim.duplicate(true)
-	tmp.free()
-
 static func _find_by_type_static(node: Node, type_name: String) -> Node:
 	if node.get_class() == type_name:
 		return node
@@ -76,7 +43,6 @@ static func _find_by_type_static(node: Node, type_name: String) -> Node:
 	return null
 
 func build_character(char_profile: Dictionary) -> void:
-	_ensure_anims_loaded()
 	profile = char_profile
 	for ch in get_children():
 		ch.queue_free()
@@ -215,30 +181,19 @@ func _instantiate_glb(res_path: String) -> Node3D:
 	return null
 
 func _bind_animation_library() -> void:
-	# Manual deterministic stepping ensures ZERO stuck bones & perfect return-to-stance!
-	_anim_player = AnimationPlayer.new()
+	# Use the fighter GLB's native Godot-imported AnimationPlayer directly!
+	_anim_player = _find_by_type_static(_model_root, "AnimationPlayer") as AnimationPlayer
+	if _anim_player == null:
+		return
 	_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	_model_root.add_child(_anim_player)
-	_anim_player.root_node = NodePath("..")
-
-	var skel_rel_path := String(_model_root.get_path_to(_skeleton))
-	var lib := AnimationLibrary.new()
-
-	for anim_name in _cached_anims.keys():
-		var src_anim: Animation = _cached_anims[anim_name]
-		var dst_anim: Animation = src_anim.duplicate(true)
-		for t in range(dst_anim.get_track_count()):
-			var tp := dst_anim.track_get_path(t)
-			var sub := tp.get_concatenated_subnames()
-			if String(sub) != "":
-				dst_anim.track_set_path(t, NodePath("%s:%s" % [skel_rel_path, String(sub)]))
-		if String(anim_name).ends_with("_Loop") or String(anim_name) == "Swim_Idle":
-			dst_anim.loop_mode = Animation.LOOP_LINEAR
-		else:
-			dst_anim.loop_mode = Animation.LOOP_NONE
-		lib.add_animation(anim_name, dst_anim)
-
-	_anim_player.add_animation_library("", lib)
+	# Ensure every _Loop animation loops smoothly forever!
+	for anim_name in _anim_player.get_animation_list():
+		var anim := _anim_player.get_animation(anim_name)
+		if anim != null:
+			if String(anim_name).ends_with("_Loop") or String(anim_name) == "Swim_Idle":
+				anim.loop_mode = Animation.LOOP_LINEAR
+			else:
+				anim.loop_mode = Animation.LOOP_NONE
 
 func _attach_fighter_fx() -> void:
 	var cid: String = profile.get("id", "kazuo")

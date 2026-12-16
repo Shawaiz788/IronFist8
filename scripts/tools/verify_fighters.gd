@@ -37,7 +37,7 @@ func _init() -> void:
 
 		if stage == "anims" or stage == "all":
 			if rig._anim_player == null or not rig._anim_player.has_animation("Idle_Loop"):
-				printerr("FAIL anims for ", ch["id"], " cached=", FighterRig._cached_anims.keys())
+				printerr("FAIL anims for ", ch["id"], " avail=", rig._anim_player.get_animation_list() if rig._anim_player else [])
 				quit(1)
 				return
 

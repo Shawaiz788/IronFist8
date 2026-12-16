@@ -48,7 +48,7 @@ jobs:
           godot --headless --path . --import
           echo "=== Imported assets ==="
           ls -lh .godot/imported/
-          for f in fighter_kazuo.glb fighter_ren.glb fighter_jaguar.glb fighter_drake.glb martial_anims.glb shanghai_bund_1k.hdr; do
+          for f in fighter_kazuo.glb fighter_ren.glb fighter_jaguar.glb fighter_drake.glb shanghai_bund_1k.hdr; do
             if ! ls .godot/imported/${f}-* >/dev/null 2>&1; then
               echo "ERROR: Required asset $f was NOT imported!"
               exit 1
