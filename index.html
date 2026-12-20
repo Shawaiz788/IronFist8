@@ -17,10 +17,9 @@ button:hover{background:#a53538}button:active,.held{background:#ff6534!important
 @media(orientation:portrait){main{align-self:start;margin-top:10vh}#pad{bottom:-72%;height:70%}#pad button{width:10%}#tools{top:-34px}}
 </style>
 <main><canvas width="1280" height="720" aria-label="Iron Fist 8 rooftop fighting game"></canvas>
-<div id="tools"><button id="save">SAVE INDEX.HTML</button><button id="sound">SOUND ON</button><button id="full">⛶</button><button id="pause">Ⅱ</button></div><div id="pad"></div></main>
+<div id="tools"><button id="touch">PAD OFF</button><button id="sound">SOUND ON</button><button id="full">⛶</button><button id="pause">Ⅱ</button></div><div id="pad"></div></main>
 <script>
 'use strict';
-const standalone="<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover\">\n<title>Iron Fist 8 • Rooftop Circuit</title>\n<style>\n*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none}\nbody{margin:0;background:#090d19;display:grid;place-items:center;height:100vh;height:100dvh;color:white;font:600 14px Arial;overflow:hidden}\nmain{position:relative;width:min(100vw,177.7778vh);width:min(100vw,177.7778dvh);aspect-ratio:16/9}\ncanvas{width:100%;height:100%;display:block}\n@media(max-width:850px){#tools button{font-size:10px;padding:4px 6px}}\nmain:fullscreen{display:grid;place-items:center;background:#090d19}\nmain:fullscreen canvas{width:min(100vw,177.7778dvh);height:auto;aspect-ratio:16/9}\n#tools{position:absolute;right:2%;top:2%;display:flex;gap:6px}\nbutton{color:white;background:#10182add;border:1px solid #ffffff55;padding:6px 10px;font:bold 12px Arial;border-radius:4px}\nbutton:hover{background:#a53538}button:active,.held{background:#ff6534!important}\n#pad{display:none;position:absolute;inset:auto 0 0;height:38%;pointer-events:none}\n#pad button{pointer-events:auto;position:absolute;width:8%;aspect-ratio:1;border-radius:50%;background:#172236a8;font-size:clamp(13px,2vw,26px);padding:0}\n@media(orientation:portrait){main{align-self:start;margin-top:10vh}#pad{bottom:-72%;height:70%}#pad button{width:10%}#tools{top:-34px}}\n</style>\n<main><canvas width=\"1280\" height=\"720\" aria-label=\"Iron Fist 8 rooftop fighting game\"></canvas>\n<div id=\"tools\"><button id=\"save\">SAVE INDEX.HTML</button><button id=\"sound\">SOUND ON</button><button id=\"full\">⛶</button><button id=\"pause\">Ⅱ</button></div><div id=\"pad\"></div></main>\n<script>"+document.currentScript.textContent+'<\/script></html>';
 const $=s=>document.querySelector(s), canvas=$('canvas'),g=canvas.getContext('2d'), W=1280,H=720,
 clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),{sin,cos,abs,PI}=Math;
 const options=[
@@ -28,22 +27,29 @@ const options=[
  ['Wins needed',['1','2','3'],1],
  ['CPU skill',['ROOKIE','RIVAL','EXPERT'],1],
  ['Input buffer',['4 FRAMES','8 FRAMES','12 FRAMES'],1],
- ['Resolution',['720p','540p','360p'],0],
+ ['Resolution',['720p','540p','360p','1080p'],3],
  ['Camera shake',['OFF','LOW','FULL'],1],
  ['Sound level',['OFF','25%','50%','75%','100%'],2],
  ['Touch controls',['AUTO','ON','OFF'],0],
  ['Arena',['SUNSET','MIDNIGHT'],0],
  ['Single controller',['PLAYER 1','PLAYER 2'],1]
 ];
-let cfg=options.map(x=>x[2]),row=0,returnTo='menu',guide=0,grab=null,practice=0;
+let cfg=options.map(x=>x[2]),row=0,returnTo='menu',guide=0,grab=null,practice=0,usedTouch=false;
 try{let saved=JSON.parse(localStorage.getItem('rooftop.v2'));cfg=cfg.map((v,i)=>Number.isInteger(saved?.[i])&&saved[i]>=0&&saved[i]<options[i][1].length?saved[i]:v)}catch{}
+const touchOn=()=>cfg[7]===1||(!cfg[7]&&usedTouch);
+function syncPad(){let on=touchOn();$('#pad').style.display=state==='fight'&&on?'block':'none';$('#touch').textContent=on?'PAD ON':'PAD OFF';$('#touch').style.display=state==='fight'?'block':'none'}
 function saveConfig(){
  try{localStorage.setItem('rooftop.v2',JSON.stringify(cfg))}catch{}
- let scale=[1,.75,.5][cfg[4]];
- if(canvas.width!==W*scale){canvas.width=W*scale;canvas.height=H*scale;g.setTransform(scale,0,0,scale,0,0)}
- $('#sound').textContent=cfg[6]?'VOL '+cfg[6]*25+'%':'MUTED'
+ const scale=[1,.75,.5,1.5][cfg[4]];
+ if(stage.width!==W*scale){
+  canvas.width=stage.width=W*scale;
+  canvas.height=stage.height=H*scale;
+  g.setTransform(scale,0,0,scale,0,0);
+  skyline(scale)
+ }
+ $('#sound').textContent=cfg[6]?'VOL '+cfg[6]*25+'%':'MUTED';
+ syncPad()
 }
-const touchOn=()=>cfg[7]===1||(!cfg[7]&&navigator.maxTouchPoints>0);
 const dummyModes=['STILL','HIGH GUARD','LOW GUARD','GUARD ALL','JAB BACK','LOW KICK'];
 function cycleDummy(){practice=(practice+1)%dummyModes.length}
 function settings(from){returnTo=from;row=from==='pause'?2:0;change('options')}
@@ -113,7 +119,7 @@ function tone(hz,len=.08,vol=.055,type='triangle'){
  a.gain.setValueAtTime(vol*cfg[6]/4,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(a);a.connect(audio.destination);o.start();o.stop(t+len)
 }
 function wake(){try{audio??=new AudioContext();if(audio.state==='suspended')audio.resume()}catch{}}
-function change(s){state=s;hot=[];$('#save').style.display=s==='menu'?'block':'none';tone(480);taps.clear();touch.clear();pointers.clear();down.clear();$('#pad').style.display=s==='fight'&&touchOn()?'block':'none';$('#pause').style.display=['fight','pause'].includes(s)?'block':'none'}
+function change(s){state=s;hot=[];tone(480);taps.clear();touch.clear();pointers.clear();down.clear();syncPad();$('#pause').style.display=['fight','pause'].includes(s)?'block':'none'}
 function select(i){if(i===4){settings('menu');return}guide=0;if(i===3){change('guide');return}mode=i;change('select')}
 function start(){roundTime=[30,60,90,0][cfg[0]];goal=cfg[1]+1;round=1;wins=[0,0];reset()}
 function reset(){
@@ -135,16 +141,15 @@ window.addEventListener('keydown',e=>{
  let c=e.code;if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(keys.flat().includes(c)||['Space','Enter','Escape'].includes(c))e.preventDefault();
  if(e.repeat)return;wake();down.add(c);
+ if(!cfg[7]&&usedTouch){usedTouch=false;syncPad()}
  if(c==='Escape'||c==='KeyP'){act('back');return}
  if(state==='fight'){if(mode===2&&c==='KeyQ')cycleDummy();if(mode===2&&c==='KeyE')reset();taps.add(c);return}
  let k=({KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Enter:'ok',Space:'ok',KeyF:'ok'})[c];if(k)act(k,+c.startsWith('Arrow'))
 });
 window.addEventListener('keyup',e=>down.delete(e.code));
 window.addEventListener('blur',()=>{down.clear();taps.clear();if(state==='fight')pauseGame()});
-$('#save').onclick=e=>{
- let a=document.createElement('a'),url=URL.createObjectURL(new Blob([standalone],{type:'text/html;charset=utf-8'}));
- a.href=url;a.download='index.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);e.target.blur()
-};
+window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!usedTouch){usedTouch=true;syncPad()}});
+$('#touch').onclick=e=>{wake();cfg[7]=touchOn()?2:1;saveConfig();tone(600);e.target.blur()};
 $('#sound').onclick=e=>{wake();cfg[6]=cfg[6]?0:2;saveConfig();tone(660);e.target.blur()};
 $('#pause').onclick=e=>{pauseGame();e.target.blur()};
 $('#full').onclick=e=>{e.target.blur();if(document.fullscreenElement)document.exitFullscreen();else $('main').requestFullscreen?.().catch(()=>{})};
@@ -243,7 +248,9 @@ function advance(p,c){
 function contact(p,o){
  if(!p.at||p.hit||o.fall)return;
  let [name,limb,h,s,a,r,dmg,reach,gb,gh,push]=moves[p.at];
- if(p.age<s||p.age>=s+a||abs(p.x-o.x)>reach||o.y>114||o.y>48&&h==='L')return;
+ // Allow strikes to catch the front of the opponent's stance. Keep clinches close.
+ const maxDistance=reach+(h==='T'?0:24);
+ if(p.age<s||p.age>=s+a||abs(p.x-o.x)>maxDistance||o.y>114||o.y>48&&h==='L')return;
  if(o.step>=6&&o.step<=18&&!['heel','spin','sweep','crescent'].includes(p.at))return;
  if((h==='H'||h==='T')&&o.crouch||h==='T'&&(o.y||o.stun||o.block))return;
  return {p,o,parried:h==='L'&&o.parry>0&&!o.at,punish:!!o.at&&o.age>=moves[o.at][3]+moves[o.at][4],key:p.at,h,dmg:dmg+(p.id===0&&limb<=2&&h!=='T'?1:p.id===1&&limb>2?2:p.id===2&&s>=18?3:0),push,remain:s+a+r-p.age-1,gb,gh,guard:h!=='T'&&(o.guard||o.block)&&(h==='L'?o.crouch:!o.crouch)}
@@ -317,10 +324,10 @@ function label(t,x,y,size,c=white,align='left',bold=true){
  g.textAlign=align;g.fillStyle=c;g.font=(bold?'italic 1000 ':'bold ')+size+'px '+(bold?'Impact, "Arial Black", sans-serif':'Arial, sans-serif');g.fillText(t,x,y)
 }
 function fade(y,Y,...colors){let v=g.createLinearGradient(0,y,0,Y);colors.forEach((c,i)=>v.addColorStop(i/(colors.length-1),c));return v}
-let stage=document.createElement('canvas');stage.width=W;stage.height=H;
-function skyline(){
+const stage=document.createElement('canvas');
+function skyline(scale){
  let c=stage.getContext('2d'),seed=82,r=()=>((seed=seed*16807%2147483647)/2147483647);
- c.save();let v=c.createLinearGradient(0,0,0,485);
+ c.save();c.scale(scale,scale);let v=c.createLinearGradient(0,0,0,485);
  ['#30325c','#99456a','#f76d52','#ffbd68'].forEach((s,i)=>v.addColorStop(i/3,s));c.fillStyle=v;c.fillRect(0,0,W,H);
  function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
  c.shadowColor='#ffac44';c.shadowBlur=55;c.beginPath();c.arc(648,271,133,0,PI*2);c.fillStyle='#ffe7a2';c.fill();c.shadowBlur=0;
@@ -347,9 +354,8 @@ function skyline(){
  for(let x=0;x<W;x+=92)rect(x,487,53,4,'#ff8958');
  c.restore()
 }
-skyline();
 function backdrop(){
- g.drawImage(stage,0,0);
+ g.drawImage(stage,0,0,W,H);
  if(cfg[8]){
    box(0,0,W,H,'#0613519c');
    oval(648,271,114,114,'#cadbff');oval(687,238,110,110,'#363364');
