@@ -8,3 +8,7 @@ builds/
 Thumbs.db
 *.swp
 *~
+
+# Web deployment
+/dist/
+/.vercel/
