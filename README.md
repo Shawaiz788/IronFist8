@@ -1,71 +1,58 @@
-# Iron Fist 8 • Rooftop Circuit
+﻿# Iron Fist 8 • Rooftop Circuit
 
-A fast-paced, single-file 2D rooftop fighting game built with HTML5 Canvas and Web Audio—playable directly in the browser with zero external dependencies.
+Open **index.html** in a browser and press **Enter** twice for an arcade match. Select **Training** and press **C** for a guided first combo. All game files are local. WebGL draws the 3D fighters and arena, with a Canvas fallback if WebGL cannot start.
 
-**[Play Now at ironfist8.vercel.app](https://ironfist8.vercel.app)**
+![Rooftop Circuit title screen](screenshots/title-3d.jpg)
 
----
+## Play modes
 
-## Screenshots
+- **Arcade Run** pits you against all four other fighters. Choose the first rival. After a loss, retry the current bout. Each victory earns 1,000 points plus five per remaining health point, ten per remaining second, and 500 for a shutout. The best score is stored locally when browser storage is available.
+- **Local Versus** supports two players on one keyboard or standard gamepads. In Settings you can assign a single controller to either player.
+- **Training** restores health between exchanges. C or the controller’s Select button cycles five drills and free training. Q cycles dummy behavior and E resets positions. The training panel shows the last attacks and their timing in simulation frames at 60 ticks per second.
+- **Field Guide** lists controls and move data. Press H during a fight to open it, then Esc to return to pause. Settings include CPU difficulty, match rules, resolution, camera shake, sound, touch controls and two rooftop lighting options.
 
-### Main Menu
-![Main Menu](screenshots/menu.jpg)
-
-### Character Select
-![Character Select](screenshots/character-select.jpg)
-
-### Rooftop Combat
-![Gameplay](screenshots/gameplay.jpg)
-
----
-
-## Features
-
-- **5 Playable Fighters** — Each with distinct visual design, fighting style, and signature special move.
-- **Game Modes**
-  - **Local Versus** — 2-player head-to-head on one keyboard or with gamepads.
-  - **Arcade / CPU** — Battle against an AI opponent with adjustable difficulty (`Rookie`, `Rival`, `Expert`).
-  - **Practice Mode** — Train combos and spacing against configurable dummy behaviors (`Still`, `High Guard`, `Low Guard`, `Guard All`, `Jab Back`, `Low Kick`).
-  - **Field Guide** — In-game move list and mechanics reference.
-- **Full Combat System** — High/mid/low strikes, target chains, throws, parries, dashes, wall splats, overdrive bursts, and input buffering.
-- **Flexible Controls** — Keyboard (1P & 2P), automatic Gamepad support, and smart on-screen Touch Controls (hidden until touch is used, with a quick `PAD ON/OFF` toggle).
-- **Customizable Settings** — Round timer, wins needed, resolution scaling (`360p`–`1080p`), camera shake, audio volume, and Sunset / Midnight rooftop arenas.
-
----
-
-## Fighter Roster
-
-| Fighter | Style | Signature Move |
-| :--- | :--- | :--- |
-| **ROOK** | Boxing | Check Hook |
-| **VALE** | Kickboxing | Wheel Kick |
-| **ONYX** | Power | Hammer |
-| **MESA** | Clinch | Breakwater |
-| **IRIS** | Karate | Half Moon |
-
----
+![Vale lands a counter against Onyx](screenshots/fight-3d.jpg)
 
 ## Controls
 
-| Action | Player 1 (Keyboard) | Player 2 (Keyboard) |
-| :--- | :---: | :---: |
-| **Move / Jump / Crouch** | `W` `A` `S` `D` | `↑` `←` `↓` `→` |
-| **Light / Heavy Punch** | `F` / `G` | `J` / `K` |
-| **Light / Heavy Kick** | `V` / `B` | `N` / `M` |
-| **Throw / Overdrive** | `R` / `T` | `I` / `O` |
-| **Pause / Back** | `Esc` or `P` | `Esc` or `P` |
-| **Practice Dummy / Reset** | `Q` / `E` | — |
+Move through menus with the arrow keys, use Enter to confirm and Esc to go back. On fighter select, A and D change the left fighter and the arrow keys change the right fighter.
 
-> **Gamepads & Touch:** Plug in any standard controller and press **A** to connect. On touch devices, tap the screen to bring up the virtual pad or toggle it anytime using the **PAD ON / OFF** button in the top-right toolbar.
+| Action | Player 1 | Player 2 | Standard pad |
+| --- | --- | --- | --- |
+| Move | A / D | ← / → | D-pad / stick |
+| Sidestep / crouch | W / S | ↑ / ↓ | Up / down |
+| Punches 1 and 2 | F / G | J / K | X / Y |
+| Kicks 3 and 4 | V / B | N / M | A / B |
+| Throw / special | R / T | I / O | LB / RB |
+| Pause | Esc | P | Start |
 
----
+Touch controls appear after a touch input in Auto mode. Play in landscape and slide the directional controls diagonally to guard low. Tap the drill, dummy and reset buttons in Training.
 
-## Running Locally
+## Your first fight
 
-Open `index.html` directly in any modern browser, or build the `dist/` bundle:
+1. Double-tap toward the opponent to dash. Hold away to guard high and mid strikes. Hold down and away to guard lows.
+2. Get close, release the direction, then tap **1 → 2 → 3 → 4**, pressing each next button as the previous attack connects. A miss ends the string.
+3. Launch with **down + 2** and follow with **1 → 2**. Tap down and forward to parry a low. Press either punch during a throw to break it.
+4. Sidestep straight attacks with up. Hold down and tap up for the opposite direction. Sweeps and several arcing strikes track sideways movement.
+5. Use the special button at full meter for Overdrive. Forward + 1 still performs the regular signature attack.
 
-```bash
+| Fighter | Style | Signature | Back + 2 |
+| --- | --- | --- | --- |
+| Rook | Boxing | Check hook | Slip cross |
+| Vale | Kickboxing | Wheel kick | Orbit kick |
+| Onyx | Power | Hammer | Fault line |
+| Mesa | Clinch | Breakwater | Tide hook |
+| Iris | Karate | Half moon | Piercing fist |
+
+## Build and test
+
+Run these commands in the repository root with Node.js.
+
+~~~sh
+node test.mjs
 node build.mjs
-```
+~~~
 
-The built files (`dist/index.html` and `dist/favicon.svg`) are ready for static hosting (e.g., Vercel).
+The tests exercise the combat simulation, training drills and arcade progression with a seeded random source. The build writes a static site to **dist/** and a standalone offline copy to **dist/IronFist8.html**. The standalone copy includes the scripts, sound effects, icon and Three.js license.
+
+The models use procedural joint animation with two-bone inverse kinematics in **rig.js**. **arena.js** batches the meshes and handles lighting, camera and impact effects. **effects.js** contains embedded Sound effects. Three.js is bundled under its [MIT license](three.LICENSE.txt).
