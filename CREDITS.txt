@@ -1,0 +1,35 @@
+IRON FIST 8  /  ROOFTOP CIRCUIT
+
+LOCAL MATCH ASSETS
+Ninja (Ch24_nonPBR), Exo Gray, Fighting Idle, Boxing and Illegal Knee
+from Adobe Mixamo, supplied by the project owner.
+https://www.mixamo.com/
+The offline conversion retargets joint rotations, plants the idle stance
+and compresses textures. The game adjusts the supplied motion to match
+hit timing and uses inverse kinematics for additional poses.
+
+FALLBACK CHARACTERS
+Athletic Man and Athletic Woman from Base Bodies by vinish.dev
+https://vinish.dev/free-3d-models/base-bodies
+https://characters.vinish.dev/h1-base-bodies/man-athletic.glb
+https://characters.vinish.dev/h1-base-bodies/woman-athletic.glb
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Adaptations for Iron Fist 8 include reduced geometry, baked colors, rest-pose
+conversion, custom silhouettes, outfits, gloves, boots and animation retargeting.
+The original creators do not endorse this adaptation.
+
+FALLBACK MOTION CAPTURE
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+Carnegie Mellon University Graphics Lab Motion Capture Database
+https://mocap.cs.cmu.edu/
+Boxing 14_01 and front kick 135_04. BVH conversion by Bruce Hahne (2010).
+https://github.com/una-dinosauria/cmu-mocap/blob/master/READMEFIRST.txt
+https://github.com/una-dinosauria/cmu-mocap/blob/master/data/014/14_01.bvh
+https://github.com/una-dinosauria/cmu-mocap/blob/master/data/135/135_04.bvh
+The game uses edited, resampled joint paths blended with inverse kinematics.
+
+RENDERING
+Three.js is distributed under the MIT license. See three.LICENSE.txt.

@@ -12,3 +12,14 @@ Thumbs.db
 # Web deployment
 /dist/
 /.vercel/
+
+# Local Mixamo sources, preview and match assets
+/Ch24_nonPBR.fbx
+/Fighting Idle.fbx
+/Boxing.fbx
+/Illegal Knee.fbx
+/Exo Gray.fbx
+/assets/models/ninja-idle.glb
+/assets/models/ninja.glb
+/assets/models/exo-gray.glb
+/reference.mp4

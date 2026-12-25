@@ -1,4 +1,4 @@
-name: Build Iron Fist 8 (Windows, Android, iOS)
+name: Test and package Iron Fist 8
 
 on:
   push:
@@ -9,7 +9,29 @@ env:
   GODOT_VERSION: "4.3"
 
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    outputs:
+      native: ${{ steps.project.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: project
+        run: |
+          if test -f project.godot; then echo "native=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test.mjs
+      - run: node build.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IronFist8-web
+          path: dist/
+          if-no-files-found: error
+
   build-windows-and-android:
+    needs: web
+    if: needs.web.outputs.native == 'true'
     name: Build Windows (.exe) & Android (.apk)
     runs-on: ubuntu-latest
     container:
@@ -93,6 +115,8 @@ jobs:
           retention-days: 30
 
   build-ios:
+    needs: web
+    if: needs.web.outputs.native == 'true'
     name: Build iOS / iPadOS (.ipa)
     runs-on: macos-15
 

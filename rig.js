@@ -35,9 +35,12 @@ function fighterShapes(T){
 // Advance only on simulation ticks so hit stop and pause hold the pose.
 function updateFootwork(p,x,z){
  const s=p.motion??={travel:0,gait:0,duck:0,cover:0,rush:0,side:0};
- const travel=Math.hypot(p.x-x,p.z-z),run=p.dash||(['ram','surge'].includes(p.at)&&travel>2);
+ const travel=Math.hypot(p.x-x,p.z-z),run=p.dash;
  const direction=run?Math.sign((p.x-x)*p.face):p.walk*p.face;
  const walking=direction&&travel>.01&&!p.stun&&!p.fall;
+ s.state=p.fall||p.y?'DOWN':p.stun?'HIT':p.at?'ATTACK':p.parry?'PARRY':
+   p.block?'BLOCK':p.step?'SIDESTEP':p.dash?'DASH':p.crouch?p.guard?'LOW BLOCK':'CROUCH':
+   walking?direction>0?'WALK FORWARD':'WALK BACK':p.guard?'BLOCK':'IDLE';
  if(walking)s.travel+=direction*Math.min(10,travel);
  s.gait=clamp(s.gait+(walking?.3:-.2),0,1);
  if(!s.gait)s.travel=0;
@@ -75,11 +78,11 @@ function buildRig(T,scene,mesh,shape){
    bone(color,between(a,b,from),between(a,b,to),r,r,shape.cuff)
  }
  // Crossfade interrupted actions in joint target space before solving the limbs.
- let owner,previousMove,lastTargets,from,blendStart;
+ let owner,previousMove,lastTargets,from,blendStart,human,humanKey;
  return function pose(p,opponent,preview=false){
    let {id,at,age,face}=p,{color:c,light:l,dark:d,skin,hair,shade}=roster[id];
    if(preview||p!==owner){owner=p;from=null;lastTargets=null}
-   else if(previousMove&&previousMove!==at){
+   else if(previousMove&&previousMove!==at&&(!at||age<6)){
      from=lastTargets;blendStart=frame
    }
    previousMove=at;
@@ -90,6 +93,12 @@ function buildRig(T,scene,mesh,shape){
      lastTargets[key]=v.clone();
    }
    if(p.i&&id===opponent.id){c='#e7f2ff';d='#4b5484';l='#fff9b2'}
+   const key=cfg[11]===1||!shape.human?'':id+c;
+   if(humanKey!==key){
+     human?.dispose();humanKey=key;
+     human=key?createHuman(T,root,id,{color:c,light:l,dark:d,skin,hair}):null
+   }
+   const arms=[],legs=[];
    const black='#111424',cloth=['#303448','#e0e7f2','#37364a','#115865','#eddef9'][id],
      mass=[1,.88,1.21,1.12,.91][id],t=(preview?clock:frame)*[.091,.12,.054,.055,.08][id]+id,
      s=p.motion||{},gait=s.gait||0,rush=s.rush||0,phase=((s.travel||0)%72+72)%72/72,
@@ -110,6 +119,12 @@ function buildRig(T,scene,mesh,shape){
      duck=Math.max((s.duck||0)*58,low?drive*42:at==='lift'||at==='weave'?wind*43:0),
      crouch=duck+step*14+rush*14+(at==='body'||at==='hammer'?drive*18:0),
      aim=preview?.32:p.at&&!swing?p.aim:facing(p,opponent);
+   // Phase-align the recorded wind-up, contact and recovery with frame data.
+   const clip=kick?captures.kick:m?(rear?captures.cross:captures.jab):captures.guard;
+   const sample=m?16*(u+recovery):16+15.99*sin(t*.36);
+   const frameA=Math.floor(sample),frameB=Math.min(32,frameA+1);
+   const track=i=>vec(...clip[frameA][i]).lerp(vec(...clip[frameB][i]),sample-frameA);
+   const influence=m?sin(PI*sample/32):1;
    const clinch=grab?1-grab.left/(grab.key==='cast'?14:18):0;
    const lift=grab?.o===p?clinch**2:0,carry=p.thrown?p.thrown/18:0;
    const fall=!p.hp?smooth((110-delay)/25):p.fall?smooth(p.fall/14):p.y?clamp((12-p.vy)/17,0,1):0;
@@ -124,9 +139,12 @@ function buildRig(T,scene,mesh,shape){
    if(hurt&&p.hurtLevel==='L')chest.x+=42*hurt;
    if(hurt&&p.hurtLevel==='M'){chest.x+=64*hurt;chest.y-=23*hurt}
    if(at==='burst'){chest.x+=drive*17;chest.y-=wind*18}
+   const spine=track(0);
+   chest.addScaledVector(vec(spine.x-3,spine.y-45,spine.z+4),influence*.72);
    pelvis.lerp(vec(0,144,0),fall);chest.lerp(vec(-5,224,0),fall);
    blend('hip',pelvis);blend('chest',chest);
    const rotation=vec((-.34-twist*(kick?1:.58))*(1-fall),(-.56-twist)*(1-fall));
+   if(!kick)rotation.y-=track(1).x*.011*influence*(1-fall);
    blend('rotation',rotation);
    const hipYaw=rotation.x;
    for(const f of [-1,1]){
@@ -149,23 +167,34 @@ function buildRig(T,scene,mesh,shape){
          foot.x+=(107-foot.x)*apex*(1-drop)
        }
        if(at==='rise'&&u<1)foot.y+=sin(e*PI)*44;
+       if(!low&&!kneeStrike&&at!=='axe'){
+         const ankle=track(4);
+         ankle.z*=f;
+         foot.lerp(ankle.add(pelvis),influence*(1-e)*.54)
+       }
      }
      foot.lerp(vec(3+f*5,14+air*(36+f*20),-f*32),fall);
      blend('ankle'+f,foot);
      // Rotate the bend direction with the thigh through a high arc. A fixed
      // pole flips the knee when the ankle passes through the pole direction.
      const knee=joint(hip,foot,vec(hip.y-foot.y,foot.x-hip.x,-f*(42+k*34)),80);
+     if(!human){
      limb(shape.thigh,cloth,hip,knee,mass);
      limb(shape.calf,cloth,knee,foot,mass);
      pad(cloth,knee,15*mass,15,14*mass);
-     band(d,hip,knee,.52,.62,21*mass);band(c,hip,knee,.52,.55,21.5*mass);
-     band(black,knee,foot,.48,1,14.8*mass);
-     band(c,knee,foot,.51,.57,15.4*mass);
-     band(l,knee,foot,.63,.65,15.3*mass);
+     }
+     if(!human){
+       band(d,hip,knee,.52,.62,21*mass);band(c,hip,knee,.52,.55,21.5*mass)
+     }
+     const bootWidth=human?12:14.8*mass;
+     band(black,knee,foot,.61,1,bootWidth);
+     band(c,knee,foot,.62,.66,bootWidth+.6);
+     band(l,knee,foot,.7,.72,bootWidth+.5);
      const pitch=-.68*k+(kneeStrike?0:1.16*e);
      const bootRotation=new T.Euler(0,(f===1?.12:-.76)*(1-k)-turn*.87*drive*(kick&&!active?1:0),pitch,'YXZ');
+     legs.push({f,hip,knee,foot,bootRotation});
      for(const [geo,color] of [[shape.boot,black],[shape.sole,c]]){
-       const boot=part(geo,color,foot);
+       const boot=part(geo,color,foot,human?.91:1,1,human?.87:1);
        boot.rotation.copy(bootRotation)
      }
      for(let i=0;i<3;i++){
@@ -180,6 +209,7 @@ function buildRig(T,scene,mesh,shape){
    front.crossVectors(axis,across);
    const local=(h,x,z)=>between(pelvis,chest,h).addScaledVector(front,x*mass).addScaledVector(across,z*mass);
    const jacket=id===2?skin:cloth;
+   if(!human){
    pad(cloth,pelvis,24*mass,21,32*mass).rotation.y=hipYaw;
    const trunk=part(shape.trunk,jacket,pelvis,mass,pelvis.distanceTo(chest),mass);
    trunk.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(front,axis,across));
@@ -205,15 +235,17 @@ function buildRig(T,scene,mesh,shape){
        bone(c,local(.55,-22,0),local(.76,-22,f*17),2.2);
      }
    }
+   }
    const head=offset(chest,12-14*hurt+duck*.1,34+2*hurt,0);
-   bone(skin,local(.94,-3,0),offset(head,-5,-5),14*mass);
+   if(!human)bone(skin,local(.94,-3,0),offset(head,-5,-5),14*mass);
    if(id===0||id===4){
      const start=offset(chest,-12,9),middle=offset(start,-33,sin(t)*5+drive*16-10,-9);
-     pad(d,offset(chest,0,9),23,9,24);
-     bone(c,start,middle,8,4);bone(d,middle,offset(middle,-32,-23+sin(t+1)*8,7),6,3,shape.tip)
+     pad(d,offset(chest,2,8),19,7,19);
+     bone(c,start,middle,5,3);bone(d,middle,offset(middle,-32,-23+sin(t+1)*8,7),4,3,shape.tip)
    }
-   const nod=-.16+.035*sin(t)+hurt*.43-.13*drive+.21*fall;
+   const nod=-.22+.035*sin(t)+hurt*.43-.13*drive+.21*fall;
    const point=(x,y,z=0)=>offset(head,x*cos(nod)-y*sin(nod),x*sin(nod)+y*cos(nod),z);
+   if(!human){
    for(const [geo,color] of [[shape.skull,skin],[shape.nose,skin],[shape.hair,hair]]){
      part(geo,color,head).rotation.z=nod
    }
@@ -227,7 +259,10 @@ function buildRig(T,scene,mesh,shape){
      bone(hair,point(0,11,16*f),point(2,-5,16*f),4,3,shape.tip);
      if(id===2||id===3)bone(hair,point(1,-9,15*f),point(12,-20,4*f),4);
    }
-   if(id===0||id===2){
+   }
+   if(human){
+     if(id===3)part(shape.cuff,c,point(-2,11),22,4,17).rotation.z=nod
+   }else if(id===0||id===2){
      for(let j=-1;j<=1;j++)for(let i=0;i<4;i++){
        const a=point(15-i*8,14-abs(j)*3,j*11);
        bone(hair,a,offset(a,-14,13+sin(i*.9)*7-abs(j)*5,j*5),8,7,shape.tip)
@@ -244,25 +279,34 @@ function buildRig(T,scene,mesh,shape){
 
    for(const f of [-1,1]){
      const active=m&&!kick&&(throwing||turn===f),e=active?strike:0,
-       sh=local(.96,0,-f*39),lead=f===1,
+       sh=local(.96,0,-f*(human?34:39)),lead=f===1,
        hand=offset(chest,lead?[70,82,65,86,96][id]:[47,43,40,46,29][id],
          (lead?[13,11,4,0,7][id]:[13,15,9,8,-16][id])+sin(t+.8*f)*3,-f*(lead?28:25));
+     const wrist=track(lead?2:6);
+     if(!m)hand.lerp(offset(chest,wrist.x+30,wrist.y+32,wrist.z),.43);
      hand.lerp(offset(chest,39+f*6,25+f*7,-f*18),s.cover||0);
      if(p.parry)hand.lerp(offset(chest,61+f*14,-55,-f*15),sin(PI*p.parry/11));
      if(kick)hand.add(vec(-f*27*drive,-(lead?34:10)*drive,-f*29*drive));
      if(active){
        hand.x-=wind*(lead?24:10);
        hand.y+=wind*(at==='lift'?-73:at==='hammer'?64:10);
-       const y=at==='lift'?249:m[2]==='H'?233:throwing?185+clinch*47:158;
-       const reach=preview?m[7]:Math.min(m[7],Math.max(93,distance(p,opponent)-18));
+       const y=at==='lift'?249:m[2]==='H'?242:throwing?185+clinch*47:158;
+       const reach=preview?m[7]:Math.min(m[7],Math.max(90,distance(p,opponent)-27));
        hand.lerp(vec(throwing?96:reach-9,y,-f*(throwing?28:6)),e);
        if(hook)hand.z-=f*52*sin(PI*e);
        if(at==='hammer')hand.y+=sin(PI*e)*93
+       if(!throwing&&!hook&&at!=='hammer'&&at!=='lift'){
+         const target=offset(chest,wrist.x*1.48,wrist.y+17,wrist.z);
+         hand.lerp(target,.72*influence*(1-e))
+       }
      }else if(m&&!kick)hand.lerp(offset(chest,30,18,-f*24),drive);
      hand.lerp(offset(chest,f*60,-58,-f*61),hurt);
      hand.lerp(offset(chest,3,-100,-f*61),fall);
      blend('hand'+f,hand);
-     const elbow=joint(sh,hand,vec(-.23,-1+e*(hook?.94:0),-f*(.38+e*.41)),57);
+     const pole=vec(-.23,-1+e*(hook?.94:0),-f*(.38+e*.41));
+     if(!kick&&!throwing)pole.lerp(track(lead?3:7).sub(wrist.clone().multiplyScalar(.5)).normalize(),.48*influence);
+     const elbow=joint(sh,hand,pole,57);
+     arms.push({f,sh,elbow,hand});
      if(at==='burst'&&f===-1&&age<m[3]+m[4]){
        for(let j=0;j<11;j++){
          const spin=j*2*PI/11+age*.3;
@@ -270,20 +314,26 @@ function buildRig(T,scene,mesh,shape){
        }
      }
      const sleeve=id===1||id===4?cloth:skin;
+     if(!human){
      limb(shape.upper,sleeve,sh,elbow,mass);
      pad(sleeve,elbow,11*mass);
      limb(shape.fore,sleeve,elbow,hand,mass);
-     band(d,sh,elbow,.25,.36,18*mass);band(c,sh,elbow,.25,.29,18.5*mass);
-     band(black,elbow,hand,.32,.82,13.4*mass);
-     band(c,elbow,hand,.43,.66,14*mass);
-     band(l,elbow,hand,.68,.73,14*mass);
-     const glove=part(shape.glove,d,hand,mass,mass,mass);
+     }
+     if(!human){
+       band(d,sh,elbow,.25,.36,18*mass);band(c,sh,elbow,.25,.29,18.5*mass)
+     }
+     const size=human?.83*mass:mass;
+     band(black,elbow,hand,.42,.82,13.4*size);
+     band(c,elbow,hand,.49,.65,14*size);
+     band(l,elbow,hand,.68,.73,14*size);
+     const glove=part(shape.glove,d,hand,size,size,size);
      glove.quaternion.setFromUnitVectors(up,hand.clone().sub(elbow).normalize());
      const knuckles=between(elbow,hand,1.14);
-     pad(c,knuckles,13.5*mass,10*mass,13.5*mass).quaternion.copy(glove.quaternion);
-     pad(black,offset(hand,5,-4,f*9*mass),7,8,6);
-     for(let j=-1;j<=1;j++)pad(l,offset(knuckles,j*4,0,-f*13*mass),1.8)
+     pad(c,knuckles,13.5*size,10*size,13.5*size).quaternion.copy(glove.quaternion);
+     pad(black,offset(hand,5,-4,f*9*size),6,7,5);
+     for(let j=-1;j<=1;j++)pad(l,offset(knuckles,j*4,0,-f*13*size),1.6)
    }
+   human?.update({pelvis,chest,head,nod,hipYaw,front,axis,across,legs,arms})
  }
 }
 
